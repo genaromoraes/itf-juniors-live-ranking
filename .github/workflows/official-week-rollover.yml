@@ -41,6 +41,11 @@ on:
         description: "Optional run ID containing a validated backfill for the same closed week"
         required: false
         type: string
+      resume_reconciliation:
+        description: "Reuse the validated official snapshot and breakdown cache from that run"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   actions: write
@@ -70,6 +75,7 @@ jobs:
       RECONCILIATION_DIR: data/staging/official_reconciliation_${{ inputs.ranking_date }}_github_run_${{ github.run_id }}
       LOG_DIR: logs/official-week-rollover
       RESUME_BACKFILL_RUN: ${{ inputs.resume_backfill_run }}
+      RESUME_RECONCILIATION: ${{ inputs.resume_reconciliation }}
       ARTIFACT_NAME: official-week-rollover-${{ inputs.ranking_date }}-${{ github.run_id }}
       # Use the same protected cadence as the Pages collector. A detected
       # Incapsula page activates a shared cooldown before another draw is read.
@@ -139,6 +145,11 @@ jobs:
             fi
           }
 
+          if [[ "$RESUME_RECONCILIATION" == true && -z "$RESUME_BACKFILL_RUN" ]]; then
+            echo "Reconciliação exige o ID da execução de origem." >&2
+            exit 1
+          fi
+
           if [[ -n "$RESUME_BACKFILL_RUN" ]]; then
             [[ "$RESUME_BACKFILL_RUN" =~ ^[0-9]+$ ]] || exit 1
             [[ "$WEEK_START" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || exit 1
@@ -165,25 +176,52 @@ jobs:
                 --mode=run
           fi
 
-          run_logged close_closed_week.log \
-            node scripts/16_close_week.mjs \
-              --source-dir="$BACKFILL_DIR" \
-              --week-start="$WEEK_START" \
-              --week-end="$WEEK_END" \
-              --mode=dry-run
+          breakdown_cache_args=()
+          if [[ "$RESUME_RECONCILIATION" == true ]]; then
+            source_staging="$resume_dir/data/staging"
+            source_validation="$source_staging/official_validation_${RANKING_DATE}_github_run_${RESUME_BACKFILL_RUN}"
+            source_close="$source_staging/week_close_$WEEK_END"
+            breakdown_cache="$source_staging/official_reconciliation_${RANKING_DATE}_github_run_${RESUME_BACKFILL_RUN}/raw/breakdowns"
+            summary="$source_validation/validation_summary.json"
+            jq -e --arg date "$RANKING_DATE" --arg cutoff "$DROP_CUTOFF" \
+              '.comparison_completed == true and .official_snapshot_valid == true and .ledger_valid == true and .baseline_valid == true and .new_ranking_date_received == $date and .staged_drop_cutoff == $cutoff' \
+              "$summary" >/dev/null
+            for key in old_players old_snapshot current_ledger staged_ledger; do
+              case "$key" in
+                old_players) file=data/clean/players.csv ;;
+                old_snapshot) file=data/clean/rankings_snapshot.csv ;;
+                current_ledger) file=data/clean/points_ledger.csv ;;
+                staged_ledger) file="$source_close/points_ledger.next.csv" ;;
+              esac
+              digest="$(jq -er --arg key "$key" '.hashes_before[$key] | select(test("^[0-9a-f]{64}$"))' "$summary")"
+              printf '%s  %s\n' "$digest" "$file" | sha256sum -c -
+            done
+            test -d "$breakdown_cache"
+            cp -a "$source_close/." "$WEEK_CLOSE_DIR/"
+            cp -a "$source_validation/." "$VALIDATION_DIR/"
+            breakdown_cache_args=("--breakdown-cache-dir=$breakdown_cache")
+            echo "Reutilizando ranking oficial validado e detalhamentos já coletados."
+          else
+            run_logged close_closed_week.log \
+              node scripts/16_close_week.mjs \
+                --source-dir="$BACKFILL_DIR" \
+                --week-start="$WEEK_START" \
+                --week-end="$WEEK_END" \
+                --mode=dry-run
 
-          run_logged collect_official_ranking.log \
-            node scripts/18_validate_staged_ledger_against_official.mjs \
-              --ledger-file="$WEEK_CLOSE_DIR/points_ledger.next.csv" \
-              --old-players-file=data/clean/players.csv \
-              --old-snapshot-file=data/clean/rankings_snapshot.csv \
-              --ranking-date="$RANKING_DATE" \
-              --drop-cutoff="$DROP_CUTOFF" \
-              --output-dir="$VALIDATION_DIR" \
-              --baseline-policy=as-collected \
-              --network-mode="$NETWORK_MODE" \
-              --allow-partial-promotion="$ALLOW_PARTIAL_PROMOTION" \
-              --mode=run
+            run_logged collect_official_ranking.log \
+              node scripts/18_validate_staged_ledger_against_official.mjs \
+                --ledger-file="$WEEK_CLOSE_DIR/points_ledger.next.csv" \
+                --old-players-file=data/clean/players.csv \
+                --old-snapshot-file=data/clean/rankings_snapshot.csv \
+                --ranking-date="$RANKING_DATE" \
+                --drop-cutoff="$DROP_CUTOFF" \
+                --output-dir="$VALIDATION_DIR" \
+                --baseline-policy=as-collected \
+                --network-mode="$NETWORK_MODE" \
+                --allow-partial-promotion="$ALLOW_PARTIAL_PROMOTION" \
+                --mode=run
+          fi
 
           run_logged reconcile_official_breakdowns.log \
             node scripts/19_refresh_selected_breakdowns.mjs \
@@ -193,6 +231,7 @@ jobs:
               --ranking-date="$RANKING_DATE" \
               --drop-cutoff="$DROP_CUTOFF" \
               --output-dir="$RECONCILIATION_DIR" \
+              "${breakdown_cache_args[@]}" \
               --network-mode="$NETWORK_MODE" \
               --allow-partial-promotion="$ALLOW_PARTIAL_PROMOTION" \
               --mode=run
