@@ -193,17 +193,25 @@ jobs:
             requiredWeeklyFiles.every((file) => dataRowCount(path.join(previousDir, file)) > 0) &&
             errorCount(path.join(previousDir, 'week_results_errors.csv')) === 0;
           const weeklySource = previousIsComplete ? previousDir : cleanDir;
+          // A pre-rollover scrape can contain this week's matches but last
+          // week's ranking universe and candidate evidence. Reuse only the
+          // matches in that case; keep the newly promoted official universe.
+          const cachedUniverseWeek = readFirstValue(path.join(previousDir, 'rankings_universe.csv'), 'ranking_date');
+          const officialWeek = readFirstValue(path.join(cleanDir, 'rankings_snapshot.csv'), 'ranking_date');
+          const reusableFiles = weeklyFiles.filter(file =>
+            file.startsWith('week_') || (officialWeek && cachedUniverseWeek === officialWeek)
+          );
 
           fs.mkdirSync(targetDir, { recursive: true });
           for (const file of [...weeklyFiles, ...auxiliaryFiles]) {
-            const sourceDir = weeklyFiles.includes(file) ? weeklySource : cleanDir;
+            const sourceDir = reusableFiles.includes(file) ? weeklySource : cleanDir;
             const source = path.join(sourceDir, file);
             if (fs.existsSync(source)) {
               fs.copyFileSync(source, path.join(targetDir, file));
             }
           }
           if (process.env.REUSE_CACHED_WEEKLY_PACKAGE === 'true' && previousIsComplete) {
-            for (const file of weeklyFiles) {
+            for (const file of reusableFiles) {
               const source = path.join(previousDir, file);
               if (fs.existsSync(source)) {
                 fs.copyFileSync(source, path.join(cleanDir, file));
