@@ -5487,12 +5487,12 @@ body.official-ranking-view .side {
 
       <aside class="support-invite" aria-labelledby="supportInviteTitle">
         <strong id="supportInviteTitle" data-support-label="title">O site é, e sempre será gratuito.</strong>
-        <small data-support-label="description">O ranking te ajudou a acompanhar um atleta? Com US$ 1 você já ajuda a manter o site no ar.</small>
+        <small data-support-label="description">O ranking te ajudou a acompanhar um atleta? Com R$ 5,50 você já ajuda a manter o site no ar.</small>
         <div class="support-invite-actions">
-          <a class="support-invite-cta" target="_blank" rel="noopener" href="https://buy.stripe.com/7sY00ifuS08p3FdbCbgw001" data-support-label="one">Doar US$ 1</a>
-          <a class="support-invite-cta" target="_blank" rel="noopener" href="https://buy.stripe.com/dRm00i2I6cVb4JhgWvgw002" data-support-label="five">Doar US$ 5</a>
+          <a class="support-invite-cta" target="_blank" rel="noopener" href="https://buy.stripe.com/00w9ASbeCbR7ejR5dNgw006" data-support-label="one">Doar R$ 5,50</a>
+          <a class="support-invite-cta" target="_blank" rel="noopener" href="https://buy.stripe.com/00w3cu6Ym2gxdfN5dNgw005" data-support-label="five">Doar R$ 28</a>
           <a class="support-invite-cta" target="_blank" rel="noopener" href="https://buy.stripe.com/4gMeVc6Ym7AR7Vt49Jgw000" data-support-label="other">Outro valor</a>
-          <a class="support-invite-cta" target="_blank" rel="noopener" href="https://buy.stripe.com/8x2dR84Qe7ARb7FcGfgw003" data-support-label="monthly">US$ 5 por mês</a>
+          <a class="support-invite-cta" target="_blank" rel="noopener" href="https://buy.stripe.com/14AdR8aay9IZcbJ9u3gw004" data-support-label="monthly">R$ 28 por mês</a>
         </div>
       </aside>
       <div class="top-controls">
@@ -6109,27 +6109,27 @@ body.official-ranking-view .side {
     const supportLabels = {
       "pt-BR": {
         "title": "O site é, e sempre será gratuito.",
-        "description": "O ranking te ajudou a acompanhar um atleta? Com US$ 1 você já ajuda a manter o site no ar.",
-        "one": "Doar US$ 1",
-        "five": "Doar US$ 5",
+        "description": "O ranking te ajudou a acompanhar um atleta? Com R$ 5,50 você já ajuda a manter o site no ar.",
+        "one": "Doar R$ 5,50",
+        "five": "Doar R$ 28",
         "other": "Outro valor",
-        "monthly": "US$ 5 por mês"
+        "monthly": "R$ 28 por mês"
       },
       "en": {
         "title": "The site is free and always will be.",
-        "description": "Did the ranking help you follow a player? Even US$1 helps keep the site running.",
-        "one": "Give US$1",
-        "five": "Give US$5",
+        "description": "Did the ranking help you follow a player? Even R$5.50 helps keep the site running.",
+        "one": "Give R$5.50",
+        "five": "Give R$28",
         "other": "Other amount",
-        "monthly": "US$5 per month"
+        "monthly": "R$28 per month"
       },
       "es": {
         "title": "El sitio es y siempre será gratuito.",
-        "description": "¿El ranking te ayudó a seguir a un jugador? Con solo US$1 ya ayudas a mantener el sitio.",
-        "one": "Donar US$1",
-        "five": "Donar US$5",
+        "description": "¿El ranking te ayudó a seguir a un jugador? Con solo R$5,50 ya ayudas a mantener el sitio.",
+        "one": "Donar R$5,50",
+        "five": "Donar R$28",
         "other": "Otro importe",
-        "monthly": "US$5 al mes"
+        "monthly": "R$28 al mes"
       }
     };
 
