@@ -2901,6 +2901,40 @@ function buildHtml(
       font-weight: 650;
     }
 
+    .support-invite {
+      justify-self: start;
+      max-width: 100%;
+      padding: 10px 14px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: color-mix(in srgb, var(--green) 4%, var(--panel-solid));
+      color: var(--green-dark);
+      line-height: 1.3;
+    }
+    .support-invite strong, .support-invite small { display: block; }
+    .support-invite strong { font-size: 15px; }
+    .support-invite small { max-width: 49ch; margin-top: 3px; font-size: 12px; line-height: 1.4; color: var(--text); }
+    .support-invite-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .support-invite-cta {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 6px 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--panel-solid);
+      color: var(--green-dark);
+      text-decoration: none;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .support-invite-cta:first-child { background: #00655f; border-color: #00655f; color: white; }
+    .support-invite-cta:hover, .support-invite-cta:focus-visible { text-decoration: underline; }
+    @media (max-width: 820px) {
+      .support-invite { justify-self: stretch; }
+      .support-invite-cta { flex: 1 1 auto; min-height: 40px; }
+    }
+
     .site-footer {
       display: flex;
       flex-wrap: wrap;
@@ -5451,6 +5485,16 @@ body.official-ranking-view .side {
         </div>
       </div>
 
+      <aside class="support-invite" aria-labelledby="supportInviteTitle">
+        <strong id="supportInviteTitle" data-support-label="title">O site é, e sempre será gratuito.</strong>
+        <small data-support-label="description">O ranking te ajudou a acompanhar um atleta? Com US$ 1 você já ajuda a manter o site no ar.</small>
+        <div class="support-invite-actions">
+          <a class="support-invite-cta" href="https://buy.stripe.com/4gMeVc6Ym7AR7Vt49Jgw000" data-support-label="one">Doar US$ 1</a>
+          <a class="support-invite-cta" href="https://buy.stripe.com/7sY00ifuS08p3FdbCbgw001" data-support-label="five">Doar US$ 5</a>
+          <a class="support-invite-cta" href="https://buy.stripe.com/8x2dR84Qe7ARb7FcGfgw003" data-support-label="other">Outro valor</a>
+          <a class="support-invite-cta" href="https://buy.stripe.com/dRm00i2I6cVb4JhgWvgw002" data-support-label="monthly">US$ 5 por mês</a>
+        </div>
+      </aside>
       <div class="top-controls">
         <div class="mini-control">
           <label id="themeLabel">Tema</label>
@@ -6062,10 +6106,45 @@ body.official-ranking-view .side {
       setText("rolloverNoticeText", text);
     }
 
+    const supportLabels = {
+      "pt-BR": {
+        "title": "O site é, e sempre será gratuito.",
+        "description": "O ranking te ajudou a acompanhar um atleta? Com US$ 1 você já ajuda a manter o site no ar.",
+        "one": "Doar US$ 1",
+        "five": "Doar US$ 5",
+        "other": "Outro valor",
+        "monthly": "US$ 5 por mês"
+      },
+      "en": {
+        "title": "The site is free and always will be.",
+        "description": "Did the ranking help you follow a player? Even US$1 helps keep the site running.",
+        "one": "Give US$1",
+        "five": "Give US$5",
+        "other": "Other amount",
+        "monthly": "US$5 per month"
+      },
+      "es": {
+        "title": "El sitio es y siempre será gratuito.",
+        "description": "¿El ranking te ayudó a seguir a un jugador? Con solo US$1 ya ayudas a mantener el sitio.",
+        "one": "Donar US$1",
+        "five": "Donar US$5",
+        "other": "Otro importe",
+        "monthly": "US$5 al mes"
+      }
+    };
+
     function applyLanguage(language) {
       currentLanguage = ["pt-BR", "en", "es"].includes(language) ? language : "pt-BR";
       localStorage.setItem("itf-live-language", currentLanguage);
       document.documentElement.lang = currentLanguage;
+      document.querySelectorAll("[data-support-label]").forEach((element) => {
+        element.textContent = supportLabels[currentLanguage][element.dataset.supportLabel];
+      });
+      document.querySelectorAll(".support-invite-cta").forEach((link) => {
+        const checkout = new URL(link.href);
+        checkout.searchParams.set("locale", currentLanguage);
+        link.href = checkout.href;
+      });
 
       languageButtons.forEach((button) => {
         const active = button.getAttribute("data-language-option") === currentLanguage;
