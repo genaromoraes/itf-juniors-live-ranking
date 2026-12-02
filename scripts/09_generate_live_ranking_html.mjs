@@ -6120,8 +6120,8 @@ body.official-ranking-view .side {
       "en": {
         "title": "The site is free and always will be.",
         "description": "Did the ranking help you follow a player? Even US$1 helps keep the site running.",
-        "one": "Give US$1",
-        "five": "Give US$5",
+        "one": "Tip US$1",
+        "five": "Tip US$5",
         "other": "Other amount",
         "monthly": "US$5 per month",
         "monthlyOne": "US$1 per month"
