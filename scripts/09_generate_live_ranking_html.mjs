@@ -5489,10 +5489,10 @@ body.official-ranking-view .side {
         <strong id="supportInviteTitle" data-support-label="title">O site é, e sempre será gratuito.</strong>
         <small data-support-label="description">O ranking te ajudou a acompanhar um atleta? Com US$ 1 você já ajuda a manter o site no ar.</small>
         <div class="support-invite-actions">
-          <a class="support-invite-cta" href="https://buy.stripe.com/4gMeVc6Ym7AR7Vt49Jgw000" data-support-label="one">Doar US$ 1</a>
-          <a class="support-invite-cta" href="https://buy.stripe.com/7sY00ifuS08p3FdbCbgw001" data-support-label="five">Doar US$ 5</a>
-          <a class="support-invite-cta" href="https://buy.stripe.com/8x2dR84Qe7ARb7FcGfgw003" data-support-label="other">Outro valor</a>
-          <a class="support-invite-cta" href="https://buy.stripe.com/dRm00i2I6cVb4JhgWvgw002" data-support-label="monthly">US$ 5 por mês</a>
+          <a class="support-invite-cta" target="_blank" rel="noopener" href="https://buy.stripe.com/7sY00ifuS08p3FdbCbgw001" data-support-label="one">Doar US$ 1</a>
+          <a class="support-invite-cta" target="_blank" rel="noopener" href="https://buy.stripe.com/dRm00i2I6cVb4JhgWvgw002" data-support-label="five">Doar US$ 5</a>
+          <a class="support-invite-cta" target="_blank" rel="noopener" href="https://buy.stripe.com/4gMeVc6Ym7AR7Vt49Jgw000" data-support-label="other">Outro valor</a>
+          <a class="support-invite-cta" target="_blank" rel="noopener" href="https://buy.stripe.com/8x2dR84Qe7ARb7FcGfgw003" data-support-label="monthly">US$ 5 por mês</a>
         </div>
       </aside>
       <div class="top-controls">
