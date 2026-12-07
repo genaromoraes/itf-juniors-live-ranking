@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import { chromium } from "playwright";
 import { parse } from "csv-parse/sync";
 import {
+  GENDERS,
   PAGE_SIZE,
   buildRankingUrl,
   cleanText,
@@ -52,12 +53,8 @@ async function readCurrentRankingDate(snapshotFile = SNAPSHOT_FILE) {
   return dates[0];
 }
 
-function buildMonitorUrl() {
-  return buildRankingUrl(
-    { label: "boys", gender: "M", itfCode: "B" },
-    0,
-    PAGE_SIZE
-  );
+function buildMonitorUrl(genderInfo) {
+  return buildRankingUrl(genderInfo, 0, PAGE_SIZE);
 }
 
 function parseRankDateFromResponse({ status, contentType, text, url }) {
@@ -81,10 +78,11 @@ function parseRankDateFromResponse({ status, contentType, text, url }) {
     throw new Error(`rankDate invalido ou ausente ao consultar ${url}.`);
   }
 
-  return {
-    rankDate,
-    itemsFound: Array.isArray(json?.items) ? json.items.length : 0,
-  };
+  if (!Array.isArray(json?.items) || json.items.length === 0) {
+    throw new Error(`Lista oficial vazia ao consultar ${url}.`);
+  }
+
+  return { rankDate, itemsFound: json.items.length };
 }
 
 async function fetchDirect(url) {
@@ -128,8 +126,8 @@ async function fetchBrowser(url) {
   }
 }
 
-async function detectOfficialRankDate({ networkMode }) {
-  const url = buildMonitorUrl();
+async function detectOfficialRankDate({ networkMode, genderInfo }) {
+  const url = buildMonitorUrl(genderInfo);
   const attempts = [];
 
   if (networkMode === NETWORK_MODE_DIRECT || networkMode === NETWORK_MODE_AUTO) {
@@ -236,26 +234,46 @@ export async function runMonitor(rawArgs = {}) {
     if (!isIsoDate(value)) throw new Error(`${label} invalido: ${value}`);
   }
 
-  let detection = null;
-  let status = "network_error";
-  let error = "";
-
-  try {
-    detection = await detectOfficialRankDate({ networkMode });
-    status = classifyStatus({
-      oldRankingDate,
-      expectedRankingDate,
-      detectedRankingDate: detection.rankDate,
-    });
-  } catch (caught) {
-    error = caught?.message || String(caught);
-    detection = {
-      rankDate: "",
-      itemsFound: 0,
-      url: buildMonitorUrl(),
-      attempts: caught?.attempts || [],
-    };
+  const byGender = {};
+  for (const genderInfo of GENDERS) {
+    try {
+      byGender[genderInfo.gender] = {
+        ...(await detectOfficialRankDate({ networkMode, genderInfo })),
+        error: "",
+      };
+    } catch (caught) {
+      byGender[genderInfo.gender] = {
+        rankDate: "",
+        itemsFound: 0,
+        url: buildMonitorUrl(genderInfo),
+        attempts: caught?.attempts || [],
+        error: caught?.message || String(caught),
+      };
+    }
   }
+
+  const detections = Object.values(byGender);
+  const error = Object.entries(byGender)
+    .filter(([, result]) => result.error)
+    .map(([gender, result]) => `${gender}: ${result.error}`)
+    .join("; ");
+  const dates = detections.map(({ rankDate }) => rankDate).sort();
+  const detectedRankingDate = error
+    ? ""
+    : dates.find((date) => date > expectedRankingDate) || dates[0];
+  const status = error ? "network_error" : classifyStatus({
+    oldRankingDate,
+    expectedRankingDate,
+    detectedRankingDate,
+  });
+  const detection = {
+    rankDate: detectedRankingDate,
+    itemsFound: detections.reduce((sum, result) => sum + result.itemsFound, 0),
+    url: byGender.M.url,
+    attempts: Object.entries(byGender).flatMap(([gender, result]) =>
+      result.attempts.map((attempt) => ({ gender, ...attempt }))
+    ),
+  };
 
   const shouldRunRollover = status === "updated";
   const result = {
@@ -273,6 +291,7 @@ export async function runMonitor(rawArgs = {}) {
     url: detection.url,
     items_found: detection.itemsFound,
     attempts: detection.attempts,
+    by_gender: byGender,
     error,
     checked_at: new Date().toISOString(),
   };
