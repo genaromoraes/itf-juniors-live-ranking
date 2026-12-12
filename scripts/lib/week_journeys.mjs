@@ -1,8 +1,8 @@
-export function buildWeekJourneys(matches, rankings = []) {
+export function buildWeekJourneys(matches, rankings = [], { rankedOnly = false } = {}) {
   const ranks = new Map(rankings.map(player => [String(player.player_id), player]));
-  function team(match, side) {
+  function team(match, side, teams) {
     let rawPlayers = [];
-    try { rawPlayers = JSON.parse(match.raw_json).teams?.[side - 1]?.players?.filter(Boolean) || []; } catch {}
+    try { rawPlayers = teams?.[side - 1]?.players?.filter(Boolean) || []; } catch {}
     const ids = String(match['team' + side + '_player_ids'] || '').split('|');
     const names = String(match['team' + side + '_names'] || '').split('/');
     const countries = String(match['team' + side + '_nationalities'] || '').split('|');
@@ -19,11 +19,17 @@ export function buildWeekJourneys(matches, rankings = []) {
     const key = [m.tournament_key, m.event_id, m.match_id].join('|');
     if (m.match_id && seen.has(key)) continue;
     seen.add(key);
+    const sides = [1, 2].map(side => String(m[`team${side}_player_ids`] || '')
+      .split('|').map(x => x.trim()).filter(id => id && (!rankedOnly || ranks.has(id))));
+    if (!sides[0].length && !sides[1].length) continue;
+    let teams;
+    try { teams = JSON.parse(m.raw_json).teams; } catch {}
+    const rosters = [team(m, 1, teams), team(m, 2, teams)];
     for (const side of [1, 2]) {
-      const ids = String(m[`team${side}_player_ids`] || '').split('|').map(x => x.trim()).filter(Boolean);
+      const ids = sides[side - 1];
+      if (!ids.length) continue;
       let score = m.score || '';
       try {
-        const teams = JSON.parse(m.raw_json).teams;
         score = (teams[side - 1].scores || []).flatMap((a, i) => {
           const b = teams[2 - side].scores?.[i];
           if (a?.score == null || b?.score == null) return [];
@@ -40,7 +46,7 @@ export function buildWeekJourneys(matches, rankings = []) {
           tournament: m.tournament_name, round: m.round_name,
           order: Number(m.round_order || 0), qualifying: m.event_classification_code === 'Q',
           opponent: m[`team${3 - side}_names`] || '', score,
-          team: team(m, side), opponents: team(m, 3 - side),
+          team: rosters[side - 1], opponents: rosters[2 - side],
           result: Number(m.winner_side) ? (Number(m.winner_side) === side ? 'win' : 'loss') : '',
           status: m.result_status_code || '',
         });

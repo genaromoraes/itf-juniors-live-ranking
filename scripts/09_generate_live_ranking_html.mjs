@@ -1,8 +1,10 @@
+import { packDetails, unpackDetails, packRanking, unpackRanking } from "./lib/ranking_payload.mjs";
+import { createHash } from "node:crypto";
 import { buildWeekJourneys } from "./lib/week_journeys.mjs";
 ﻿import fs from "fs/promises";
 import "dotenv/config";
 import path from "path";
-import { parse } from "csv-parse/sync";
+import { parseRankingCsv } from "./lib/ranking_csv.mjs";
 import { fileURLToPath } from "url";
 import {
   buildEventKey,
@@ -48,7 +50,7 @@ const ROBOTS_OUTPUT_FILE = path.join(OUT_DIR_EXPORTS, "robots.txt");
 const SITEMAP_OUTPUT_FILE = path.join(OUT_DIR_EXPORTS, "sitemap.xml");
 const NOT_FOUND_OUTPUT_FILE = path.join(OUT_DIR_EXPORTS, "404.html");
 const ADS_TXT_OUTPUT_FILE = path.join(OUT_DIR_EXPORTS, "ads.txt");
-const PLAYER_DETAILS_CHUNK_SIZE = 100;
+const PLAYER_DETAILS_CHUNK_SIZE = 10;
 const PLAYER_DETAILS_FILE_PREFIX = "player-details-";
 const CUSTOM_DOMAIN = "www.juniorsliveranking.com.br";
 const SITE_URL = `https://${CUSTOM_DOMAIN}`;
@@ -817,10 +819,13 @@ async function ensureDirs() {
 async function readCsv(filePath) {
   const csv = await fs.readFile(filePath, "utf8");
 
-  return parse(csv, {
-    columns: true,
-    skip_empty_lines: true,
-  });
+  if (filePath === LIVE_COMBINED_LEDGER_FILE) {
+    return parseRankingCsv(csv, { columns: [
+      "player_id", "event_type", "tournament_name", "category", "round", "start_date",
+      "points", "surface", "surface_code", "source_type",
+    ] });
+  }
+  return parseRankingCsv(csv, { omitRaw: filePath !== WEEK_MATCHES_FILE });
 }
 
 function cleanText(value) {
@@ -2417,8 +2422,10 @@ function compactPointCartel(cartel = {}) {
   };
 }
 
-function getPlayerDetailsFileName(chunkIndex) {
-  return `${PLAYER_DETAILS_FILE_PREFIX}${String(chunkIndex + 1).padStart(2, "0")}.js`;
+function detailAsset(chunk) {
+  const body = buildPlayerDetailsScript(chunk);
+  const hash = createHash("sha256").update(body).digest("hex").slice(0, 20);
+  return { fileName: PLAYER_DETAILS_FILE_PREFIX + hash + ".js", body };
 }
 
 export function buildDeliveryPayload(data, chunkSize = PLAYER_DETAILS_CHUNK_SIZE) {
@@ -2454,7 +2461,7 @@ export function buildDeliveryPayload(data, chunkSize = PLAYER_DETAILS_CHUNK_SIZE
 }
 
 function buildPlayerDetailsScript(chunk) {
-  return `window.__rankingPlayerDetails=Object.assign(window.__rankingPlayerDetails||{},${JSON.stringify(chunk)});\n`;
+  return `window.registerRankingDetails(${JSON.stringify(packDetails(chunk))});\n`;
 }
 
 function getProgressDrawKey(row) {
@@ -2672,7 +2679,7 @@ function buildHtml(
     pointDetailsMap,
     pointCartelMap
   );
-  const journeys = buildWeekJourneys(weekMatches, fullData);
+  const journeys = buildWeekJourneys(weekMatches, fullData, { rankedOnly: true });
   for (const games of journeys.values()) for (const game of games) for (const player of [...game.team, ...game.opponents]) player.iso2 = countryCodeToIso2(player.country);
   for (const row of fullData) row.week_games = journeys.get(row.player_id) || [];
   const { rankingData: data, detailChunks } = buildDeliveryPayload(fullData);
@@ -2686,7 +2693,8 @@ function buildHtml(
   const biggestRise = stats.biggestRise;
   const biggestFall = stats.biggestFall;
 
-  const dataJson = JSON.stringify(data);
+  const detailAssets = detailChunks.map(detailAsset);
+  const dataJson = JSON.stringify(packRanking(data)).replaceAll("<", "\\u003c");
   const tournamentGroupsJson = JSON.stringify(tournamentGroups);
   const pointsByCategoryJson = JSON.stringify(POINTS_BY_CATEGORY);
   const rolloverNoticeJson = JSON.stringify(rolloverNotice);
@@ -5696,7 +5704,10 @@ body.official-ranking-view .side {
   ${buildCookieConsentMarkup()}
 
   <script>
-    const rankingData = ${dataJson};
+    const rankingPayload = ${dataJson};
+    const rankingData = (${unpackRanking.toString()})(rankingPayload);
+    rankingPayload.rows = null;
+    const detailFiles = ${JSON.stringify(detailAssets.map(asset => asset.fileName))};
     const publicRankLimitPerGender = ${PUBLIC_RANK_LIMIT_PER_GENDER};
     const brazilRankLimitPerGender = ${RADAR_LIMIT_PER_GENDER};
     const tournamentGroups = ${tournamentGroupsJson};
@@ -5734,8 +5745,13 @@ body.official-ranking-view .side {
     let sortColumn = "RANK";
     let sortDirection = "asc";
     let currentLanguage = localStorage.getItem("itf-live-language") || "pt-BR";
+    const INITIAL_ROWS = 50;
     const TABLE_ROW_BATCH_SIZE = 100;
-    let visibleRowLimit = TABLE_ROW_BATCH_SIZE;
+    let visibleRowLimit = INITIAL_ROWS;
+    window.registerRankingDetails = payload => {
+      window.__rankingPlayerDetails = Object.assign(window.__rankingPlayerDetails || {},
+        (${unpackDetails.toString()})(payload));
+    };
     const detailChunkPromises = new Map();
 
     const translations = {
@@ -6085,15 +6101,15 @@ body.official-ranking-view .side {
       if (element) element.innerHTML = value;
     }
 
+    const dateFormats = new Map();
     function formatIsoDateForLanguage(value) {
       if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(value || ""))) {
         return value || "";
       }
       const [year, month, day] = value.split("-").map(Number);
       const locale = currentLanguage === "en" ? "en-US" : currentLanguage === "es" ? "es-ES" : "pt-BR";
-      return new Date(Date.UTC(year, month - 1, day)).toLocaleDateString(locale, {
-        timeZone: "UTC",
-      });
+      if (!dateFormats.has(locale)) dateFormats.set(locale, new Intl.DateTimeFormat(locale, { timeZone: "UTC" }));
+      return dateFormats.get(locale).format(Date.UTC(year, month - 1, day));
     }
 
     function updateRolloverNotice() {
@@ -6384,6 +6400,7 @@ body.official-ranking-view .side {
         : text;
     }
 
+    const numberFormats = new Map();
     function formatNumberClient(value) {
       const n = Number(value || 0);
 
@@ -6393,10 +6410,12 @@ body.official-ranking-view .side {
           ? "es-ES"
           : "pt-BR";
 
-      return n.toLocaleString(locale, {
-        minimumFractionDigits: n % 1 === 0 ? 0 : 2,
-        maximumFractionDigits: 2,
-      });
+      const minimumFractionDigits = n % 1 === 0 ? 0 : 2;
+      const key = locale + minimumFractionDigits;
+      if (!numberFormats.has(key)) {
+        numberFormats.set(key, new Intl.NumberFormat(locale, { minimumFractionDigits, maximumFractionDigits: 2 }));
+      }
+      return numberFormats.get(key).format(n);
     }
 
     function formatRankClient(value) {
@@ -6808,48 +6827,47 @@ body.official-ranking-view .side {
       return getProjectionListHtml(row, row.title_scenarios);
     }
 
-    function passesFilters(row) {
+    function makeRowFilter() {
       const gender = genderFilter.value;
       const athleteSearch = normalizeSearchText(searchInput.value);
       const minimumBirthYear = getGenerationMinimumYear();
       const playingOnly = playingOnlyFilter.checked;
 
-      if (row.gender !== gender) {
-        return false;
-      }
+      const limitRanks = !isBrazilCountryFilterActive() && !isGenerationRankingActive();
+      return function passesFilters(row) {
+        if (row.gender !== gender) return false;
+        if (
+          limitRanks &&
+          Number(row.live_rank || 0) > publicRankLimitPerGender
+        ) {
+          return false;
+        }
 
-      if (
-        !isBrazilCountryFilterActive() &&
-        !isGenerationRankingActive() &&
-        Number(row.live_rank || 0) > publicRankLimitPerGender
-      ) {
-        return false;
-      }
+        if (minimumBirthYear && Number(row.birth_year || 0) < minimumBirthYear) {
+          return false;
+        }
 
-      if (minimumBirthYear && Number(row.birth_year || 0) < minimumBirthYear) {
-        return false;
-      }
+        if (playingOnly && !row.playing_this_week) {
+          return false;
+        }
 
-      if (playingOnly && !row.playing_this_week) {
-        return false;
-      }
+        if (athleteSearch && !includesSearch(row.player_name, athleteSearch)) {
+          return false;
+        }
 
-      if (athleteSearch && !includesSearch(row.player_name, athleteSearch)) {
-        return false;
-      }
+        if (
+          selectedCountry &&
+          String(row.country || "").toUpperCase() !== selectedCountry.code
+        ) {
+          return false;
+        }
 
-      if (
-        selectedCountry &&
-        String(row.country || "").toUpperCase() !== selectedCountry.code
-      ) {
-        return false;
-      }
+        if (isBrazilCountryFilterActive() && !isTrackedBrazilPlayer(row)) {
+          return false;
+        }
 
-      if (isBrazilCountryFilterActive() && !isTrackedBrazilPlayer(row)) {
-        return false;
-      }
-
-      return true;
+        return true;
+      };
     }
 
     function getRankBasis(row) {
@@ -7451,7 +7469,7 @@ body.official-ranking-view .side {
       }
 
       if (!detailChunkPromises.has(chunkIndex)) {
-        const fileName = "player-details-" + String(chunkIndex + 1).padStart(2, "0") + ".js";
+        const fileName = detailFiles[chunkIndex];
         const promise = new Promise((resolve, reject) => {
           const script = document.createElement("script");
           script.src = fileName;
@@ -7577,11 +7595,11 @@ body.official-ranking-view .side {
       return '<span class="points">' + formatNumberClient(row.official_points) + '</span>';
     }
 
-    function renderTable({ preserveLimit = false } = {}) {
-      if (!preserveLimit) visibleRowLimit = TABLE_ROW_BATCH_SIZE;
+    function renderTable({ preserveLimit = false, appendFrom = 0 } = {}) {
+      if (!preserveLimit) visibleRowLimit = INITIAL_ROWS;
 
       const rows = sortRows(
-        withGenerationRanks(rankingData.filter(passesFilters))
+        withGenerationRanks(rankingData.filter(makeRowFilter()))
           .filter(passesDisplayLimit)
       );
       const renderedRows = rows.slice(0, visibleRowLimit);
@@ -7611,7 +7629,7 @@ body.official-ranking-view .side {
         renderProfile(null);
       }
 
-      rankingBody.innerHTML = renderedRows.map((row) => {
+      const markup = renderedRows.slice(appendFrom).map((row) => {
         const selected = selectedPlayerId === row.player_id ? "selected" : "";
         const flag = getFlagHtml(row);
         const pointsCell = sortColumn === "OFFICIAL_RANK"
@@ -7661,6 +7679,8 @@ body.official-ranking-view .side {
         \`;
       }).join("");
 
+      if (appendFrom) rankingBody.insertAdjacentHTML("beforeend", markup);
+      else rankingBody.innerHTML = markup;
       const remainingRows = Math.max(0, rows.length - renderedRows.length);
       loadMoreRowsButton.hidden = remainingRows === 0;
       loadMoreRowsButton.textContent = t("showMore") +
@@ -7674,8 +7694,9 @@ body.official-ranking-view .side {
     }
 
     function loadMoreRows() {
+      const appendFrom = visibleRowLimit;
       visibleRowLimit += TABLE_ROW_BATCH_SIZE;
-      renderTable({ preserveLimit: true });
+      renderTable({ preserveLimit: true, appendFrom });
     }
 
     function updateSelectedRow() {
@@ -7714,7 +7735,22 @@ body.official-ranking-view .side {
     function togglePointsInfo(event, playerId) {
       event.stopPropagation();
       expandedPointsPlayerId = expandedPointsPlayerId === playerId ? "" : playerId;
-      renderTable({ preserveLimit: true });
+      const updateButton = (button, active) => {
+        button.classList.toggle("active", active);
+        button.title = t(active ? "hidePointDetails" : "showPointDetails");
+        button.setAttribute("aria-label", button.title);
+      };
+      const previous = rankingBody.querySelector(".points-info-button.active");
+      if (previous) updateButton(previous, false);
+      rankingBody.querySelector(".points-detail-row")?.remove();
+      if (expandedPointsPlayerId) {
+        const button = event.currentTarget;
+        updateButton(button, true);
+        const row = rankingData.find(item => item.player_id === playerId);
+        button.closest("tr").insertAdjacentHTML("afterend",
+          '<tr class="points-detail-row"><td colspan="7">' + getPointsDetailHtml(row) + '</td></tr>');
+      }
+      updateTableScrollHint();
     }
 
     window.selectPlayer = selectPlayer;
@@ -7825,7 +7861,7 @@ body.official-ranking-view .side {
 </body>
 </html>`;
 
-  return { html, detailChunks };
+  return { html, detailAssets };
 }
 
 async function main() {
@@ -7867,7 +7903,7 @@ async function main() {
   );
   const pointCartelMap = buildPointCartelMap(combinedLedgerRows);
 
-  const { html, detailChunks } = buildHtml(
+  const { html, detailAssets } = buildHtml(
     rows,
     weekTournaments,
     weekMatches,
@@ -7876,13 +7912,20 @@ async function main() {
     pointCartelMap
   );
 
-  const staleDetailFiles = (await fs.readdir(OUT_DIR_EXPORTS))
-    .filter((fileName) =>
-      fileName.startsWith(PLAYER_DETAILS_FILE_PREFIX) && fileName.endsWith(".js")
-    );
-  await Promise.all(
-    staleDetailFiles.map((fileName) => fs.unlink(path.join(OUT_DIR_EXPORTS, fileName)))
+  const filenames = new Set(detailAssets.map(asset => asset.fileName));
+  const existing = await fs.readdir(OUT_DIR_EXPORTS);
+  const staleDetailFiles = existing.filter(name =>
+    name.startsWith(PLAYER_DETAILS_FILE_PREFIX) && name.endsWith(".js") && !filenames.has(name)
   );
+  // Keep matching immutable chunks and repair truncated files before switching the index.
+  const oldNames = new Set(existing);
+  for (let i = 0; i < detailAssets.length; i += 16) {
+    await Promise.all(detailAssets.slice(i, i + 16).map(async ({ fileName, body }) => {
+      const target = path.join(OUT_DIR_EXPORTS, fileName);
+      if (oldNames.has(fileName) && await fs.readFile(target, "utf8") === body) return;
+      await fs.writeFile(target, body);
+    }));
+  }
 
   await Promise.all([
     fs.writeFile(HTML_OUTPUT_FILE, buildLegacyRedirectPage(), "utf8"),
@@ -7901,13 +7944,6 @@ async function main() {
       "utf8"
     ),
     fs.copyFile(FAVICON_SOURCE_FILE, FAVICON_OUTPUT_FILE),
-    ...detailChunks.map((chunk, chunkIndex) =>
-      fs.writeFile(
-        path.join(OUT_DIR_EXPORTS, getPlayerDetailsFileName(chunkIndex)),
-        buildPlayerDetailsScript(chunk),
-        "utf8"
-      )
-    ),
     ...STATIC_PAGES.map((page) =>
       fs.writeFile(
         path.join(OUT_DIR_EXPORTS, page.fileName),
@@ -7918,6 +7954,7 @@ async function main() {
   ]);
 
   console.log("");
+  await Promise.all(staleDetailFiles.map(name => fs.unlink(path.join(OUT_DIR_EXPORTS, name))));
   console.log("HTML gerado:");
   console.log(path.relative(process.cwd(), HTML_OUTPUT_FILE));
   console.log(path.relative(process.cwd(), INDEX_OUTPUT_FILE));
@@ -7947,4 +7984,3 @@ if (isDirectRun) {
     process.exit(1);
   });
 }
-

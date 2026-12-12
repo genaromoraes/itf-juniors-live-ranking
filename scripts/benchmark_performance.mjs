@@ -11,7 +11,10 @@ import { chromium } from "playwright";
 const gzipAsync = promisify(gzip);
 const brotliAsync = promisify(brotliCompress);
 const ROOT_DIR = path.resolve(import.meta.dirname, "..");
-const EXPORT_DIR = path.join(ROOT_DIR, "data", "exports");
+const EXPORT_DIR = path.resolve(
+  ROOT_DIR,
+  readStringArg("export-dir") || path.join("data", "exports")
+);
 const INDEX_FILE = path.join(EXPORT_DIR, "index.html");
 
 function readNumberArg(name, fallback) {
@@ -61,27 +64,41 @@ function summarizeRuns(runs) {
 function runGenerator() {
   return new Promise((resolve, reject) => {
     const startedAt = performance.now();
-    const child = spawn(process.execPath, ["scripts/09_generate_live_ranking_html.mjs"], {
+    const child = spawn(
+      process.execPath,
+      ["--import", "./scripts/lib/benchmark_resources.mjs",
+        "scripts/09_generate_live_ranking_html.mjs", `--output-dir=${EXPORT_DIR}`],
+      {
       cwd: ROOT_DIR,
-      stdio: ["ignore", "ignore", "pipe"],
-    });
+      stdio: ["ignore", "ignore", "pipe", "pipe"],
+      }
+    );
     let stderr = "";
+    let metrics = "";
+    child.stdio[3].on("data", chunk => { metrics += chunk; });
 
     child.stderr.on("data", (chunk) => {
       stderr += chunk;
     });
     child.on("error", reject);
-    child.on("exit", (code) => {
+    child.on("close", (code) => {
       if (code !== 0) {
         reject(new Error(`Gerador terminou com código ${code}: ${stderr.trim()}`));
         return;
       }
-      resolve(round(performance.now() - startedAt));
+      try {
+        resolve({ durationMs: round(performance.now() - startedAt), ...JSON.parse(metrics) });
+      } catch (error) {
+        reject(error);
+      }
     });
   });
 }
 
 async function measureArtifact() {
+  const entries = await fs.readdir(EXPORT_DIR, { withFileTypes: true });
+  const sizes = await Promise.all(entries.filter(entry => entry.isFile())
+    .map(async entry => (await fs.stat(path.join(EXPORT_DIR, entry.name))).size));
   const source = await fs.readFile(INDEX_FILE);
   const [gzipSource, brotliSource] = await Promise.all([
     gzipAsync(source),
@@ -90,6 +107,7 @@ async function measureArtifact() {
 
   return {
     bytes: source.length,
+    exportBytes: sizes.reduce((a, b) => a + b, 0),
     gzipBytes: gzipSource.length,
     brotliBytes: brotliSource.length,
   };
@@ -162,7 +180,14 @@ async function createStaticServer() {
 
 async function measureBrowser({ runs, cpuRate, latencyMs, downloadKbps }) {
   const { server, url } = await createStaticServer();
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({
+    headless: true,
+    channel: readStringArg("channel") || undefined,
+    args: ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"],
+  }).catch(error => {
+    server.close();
+    throw error;
+  });
   const results = [];
 
   try {
@@ -231,6 +256,8 @@ async function measureBrowser({ runs, cpuRate, latencyMs, downloadKbps }) {
         const resources = performance.getEntriesByType("resource");
         return {
           detailReadyMs: performance.now() - window.__benchmarkDetailStartedAt,
+          profileBytes: resources.filter(r => r.name.includes("/player-details-"))
+            .reduce((sum, r) => sum + r.encodedBodySize, 0),
           resourceTransferBytes: resources.reduce(
             (sum, resource) => sum + (resource.transferSize || 0),
             0
@@ -239,13 +266,58 @@ async function measureBrowser({ runs, cpuRate, latencyMs, downloadKbps }) {
         };
       });
 
+      const interaction = await page.evaluate(() => {
+        const body = document.getElementById("rankingBody");
+        const more = document.getElementById("loadMoreRows");
+        const first = body.firstElementChild;
+        const start = performance.now();
+        for (let i = 0; !more.hidden; i++) {
+          if (i >= 100) throw Error("Pagination did not finish");
+          more.click();
+            void body.offsetHeight;
+        }
+        const expandMs = performance.now() - start;
+        const ids = [...body.querySelectorAll("tr[data-player-id]")].map(tr => tr.dataset.playerId);
+        if (new Set(ids).size !== ids.length) throw Error("Duplicate player after pagination");
+        const toggles = [];
+        if (body.querySelector(".points-info-button")) {
+          for (let i = 0; i < 6; i++) {
+            const button = body.querySelector(".points-info-button");
+            const t = performance.now();
+            button.click();
+            void body.offsetHeight;
+            toggles.push(performance.now() - t);
+            if (body.querySelectorAll(".points-detail-row").length !== 1 - i % 2) {
+              throw Error("Unexpected point detail state");
+            }
+          }
+        }
+        toggles.sort((a, b) => a - b);
+          const retainedFirstRow = Number(first === body.firstElementChild);
+          const generation = document.getElementById("generationRankingFilter");
+          generation.value = "TURNOVER";
+          const filterStart = performance.now();
+          const eligible = rankingData.filter(typeof makeRowFilter === "function" ? makeRowFilter() : passesFilters);
+          const turnoverFilterMs = performance.now() - filterStart;
+          const renderStart = performance.now();
+          generation.dispatchEvent(new Event("change"));
+          void body.offsetHeight;
+        return {
+            expandMs, expandedRows: ids.length, retainedFirstRow,
+            turnoverFilterMs, turnoverEligible: eligible.length, turnoverRenderMs: performance.now() - renderStart,
+          ...(toggles.length ? { toggleMs: (toggles[2] + toggles[3]) / 2 } : {}),
+        };
+      });
+      if (process.argv.includes("--check-reuse") && !interaction.retainedFirstRow) {
+        throw Error("Pagination or point details replaced the first ranking row");
+      }
       if (pageErrors.length) {
         throw new Error(`Erros na página: ${pageErrors.join(" | ")}`);
       }
 
       results.push(
         Object.fromEntries(
-          Object.entries({ ...initial, ...detail }).map(([key, value]) => [key, round(value)])
+          Object.entries({ ...initial, ...detail, ...interaction }).map(([key, value]) => [key, round(value)])
         )
       );
       await context.close();
@@ -284,16 +356,18 @@ async function main() {
     recordedAt: new Date().toISOString(),
     environment: {
       node: process.version,
-      browser: "chromium",
+      browser: readStringArg("channel") || "chromium",
       browserRuns,
       generatorRuns,
       cpuRate,
       latencyMs,
       downloadKbps,
+      exportDir: path.relative(ROOT_DIR, EXPORT_DIR),
     },
     artifact,
     generation: generationMs.length
-      ? { runsMs: generationMs, summaryMs: summarizeRuns(generationMs.map((durationMs) => ({ durationMs }))) }
+      ? { runsMs: generationMs.map(run => run.durationMs), summaryMs: summarizeRuns(generationMs.map(({ durationMs }) => ({ durationMs }))),
+          resources: summarizeRuns(generationMs) }
       : null,
     browser: {
       runs: browser,

@@ -1,4 +1,5 @@
 import fs from "fs/promises";
+import { unpackRanking } from "./lib/ranking_payload.mjs";
 import path from "path";
 import { parse } from "csv-parse/sync";
 import { stringify } from "csv-stringify/sync";
@@ -399,7 +400,9 @@ async function readLiveRankingRows(filePath) {
     const text = await fs.readFile(filePath, "utf8");
 
     if (filePath.toLowerCase().endsWith(".html")) {
-      const prefix = "const rankingData = ";
+      const prefix = text.includes("const rankingPayload = ")
+        ? "const rankingPayload = "
+        : "const rankingData = ";
       const start = text.indexOf(prefix);
       const end = text.indexOf(";\n    const", start);
 
@@ -407,7 +410,7 @@ async function readLiveRankingRows(filePath) {
         throw new Error(`Nao encontrei rankingData em ${filePath}`);
       }
 
-      return JSON.parse(text.slice(start + prefix.length, end));
+      return unpackRanking(JSON.parse(text.slice(start + prefix.length, end)));
     }
 
     return parse(text, { columns: true, skip_empty_lines: true });

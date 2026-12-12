@@ -10,9 +10,16 @@ const get = async name => {
 const index = await get('');
 const html = index.toString('utf8');
 if (!html.includes('const rankingData =') || !html.includes('details_chunk')) throw new Error('Published ranking payload missing.');
+const manifest = html.match(/const detailFiles = (\[.*?\]);/);
 const chunks = [...html.matchAll(/"details_chunk":(\d+)/g)].map(m => Number(m[1]));
 const queue = new Set(['index.html','sitemap.xml','robots.txt','ads.txt','favicon.png','404.html','live_ranking.html']);
-for (const n of new Set(chunks)) queue.add('player-details-' + String(n+1).padStart(2,'0') + '.js');
+if (manifest) {
+  const names = JSON.parse(manifest[1]);
+  if (!names.length || !names.every(name => /^player-details-[a-f0-9]{20}\.js$/.test(name))) throw Error("Invalid detail manifest");
+  for (const name of names) queue.add(name);
+} else if (!chunks.length) {
+  throw Error("Missing player details");
+} else for (const n of new Set(chunks)) queue.add('player-details-' + String(n+1).padStart(2,'0') + '.js');
 const files = new Map([['index.html', index]]);
 for (const name of queue) {
   const bytes = files.get(name) || await get(name);
@@ -35,4 +42,4 @@ for(const [name,bytes] of files) {
   await fs.writeFile(target,bytes);
 }
 await fs.writeFile(path.join(output,'CNAME'),'www.juniorsliveranking.com.br\n');
-console.log(`Preserved ${files.size} published files and ${chunks.length} ranking entries; no ITF requests or ranking calculations.`);
+console.log(`Preserved ${files.size} published files and ${manifest ? JSON.parse(manifest[1]).length : new Set(chunks).size} detail files; no ITF requests or ranking calculations.`);
