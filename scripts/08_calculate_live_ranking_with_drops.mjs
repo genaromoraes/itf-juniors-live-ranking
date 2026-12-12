@@ -1,8 +1,9 @@
 import fs from "fs/promises";
 import path from "path";
 import { pathToFileURL } from "url";
-import { parse } from "csv-parse/sync";
 import { stringify } from "csv-stringify/sync";
+import { parseRankingCsv } from "./lib/ranking_csv.mjs";
+
 import {
   buildResultKey as buildWeeklyLedgerResultKey,
 } from "./lib/weekly_ledger.mjs";
@@ -99,10 +100,7 @@ async function ensureDirs() {
 async function readCsv(filePath) {
   const csv = await fs.readFile(filePath, "utf8");
 
-  return parse(csv, {
-    columns: true,
-    skip_empty_lines: true,
-  });
+  return parseRankingCsv(csv);
 }
 
 async function readCsvIfExists(filePath) {
@@ -115,12 +113,17 @@ async function readCsvIfExists(filePath) {
 }
 
 async function writeCsv(filePath, rows, columns) {
-  const csv = stringify(rows, {
-    header: true,
-    columns,
-  });
-
-  await fs.writeFile(filePath, csv, "utf8");
+  // Bound temporary strings and UTF-8 buffers even for multi-season ledgers.
+  const batchSize = 512;
+  const file = await fs.open(filePath, "w");
+  try {
+    for (let offset = 0; offset === 0 || offset < rows.length; offset += batchSize) {
+      const batch = rows.slice(offset, offset + batchSize);
+      await file.writeFile(stringify(batch, { header: offset === 0, columns }));
+    }
+  } finally {
+    await file.close();
+  }
 }
 
 function cleanText(value) {
@@ -487,11 +490,13 @@ export function markIncludedCandidates(candidateRows, includedRows) {
   });
 }
 
-function normalizeLedgerRow(row, sourceType) {
+function normalizeLedgerRow(row, sourceType, dropDates) {
   const startDate = cleanText(row.start_date);
   const storedDropDate = cleanText(row.drop_date_calculated);
-  const baseDropDate =
-    sourceType === "base" ? cleanText(calculateLedgerDropDate(startDate)) : "";
+  if (sourceType === "base" && !dropDates.has(startDate)) {
+    dropDates.set(startDate, cleanText(calculateLedgerDropDate(startDate)));
+  }
+  const baseDropDate = sourceType === "base" ? dropDates.get(startDate) : "";
   const recalculatedDropDate = deferGrandSlamDropToNextOfficialWeek(
     cleanText(row.tournament_name),
     baseDropDate || storedDropDate
@@ -584,11 +589,12 @@ export function buildResultKey(row) {
 }
 
 export function mergeLedgersWithDrops(baseRows, liveRows, dropCutoffDate) {
+  const dropDates = new Map();
   const activeRows = [];
   const droppedRows = [];
 
   for (const row of baseRows) {
-    const normalized = normalizeLedgerRow(row, "base");
+    const normalized = normalizeLedgerRow(row, "base", dropDates);
 
     if (!normalized.player_id) continue;
     if (!normalized.event_type) continue;
@@ -893,6 +899,7 @@ export function buildTrackedRankingRows({
 }) {
   const playersMap = buildPlayersMap(playersRows);
   const grouped = groupRowsByPlayer(activeRows);
+  const dropsByPlayer = groupRowsByPlayer(droppedRows);
   const calculated = [];
 
   for (const playerRow of playersRows) {
@@ -906,7 +913,7 @@ export function buildTrackedRankingRows({
         grouped.get(playerId) || [],
         playersMap,
         snapshotMap,
-        droppedRows
+        dropsByPlayer.get(playerId) || []
       )
     );
   }
