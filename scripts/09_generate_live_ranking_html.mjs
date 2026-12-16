@@ -2815,6 +2815,51 @@ function buildHtml(
       align-items: center;
     }
 
+    .brand-mark {
+      position: relative;
+      display: grid;
+    }
+
+    .holiday-hat {
+      position: absolute;
+      top: -26%;
+      width: 100%;
+      pointer-events: none;
+      display: none;
+    }
+
+    .holiday-holly {
+      display: none;
+      position: absolute;
+      width: 39px;
+      top: -10px;
+      right: 3px;
+      pointer-events: none;
+    }
+
+    .is-christmas .holiday-hat,
+    .is-christmas .holiday-holly { display: block; }
+    .is-christmas .support-invite { position: relative; }
+    .is-christmas .support-invite strong { padding-right: 26px; }
+
+    .holiday-lights { display: none; }
+    .is-christmas .holiday-lights {
+      display: block;
+      width: 100%;
+      height: 28px;
+      pointer-events: none;
+    }
+
+    @keyframes holiday-glow {
+      from { opacity: .42; }
+      to { opacity: 1; }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .holiday-lights .bulbs { animation: holiday-glow 2s ease-in-out infinite alternate; }
+      .holiday-lights .bulbs:nth-of-type(2) { animation-delay: -2s; }
+      .holiday-lights .bulbs:nth-of-type(3) { animation-delay: -1s; }
+    }
+
     .brand-logo {
       width: 52px;
       height: 52px;
@@ -5479,10 +5524,59 @@ body.official-ranking-view .side {
   </style>
 </head>
 <body>
+  <svg class="holiday-lights" aria-hidden="true">
+    <defs>
+      <radialGradient id="light-halo">
+        <stop stop-color="#ffcf60" stop-opacity=".72"/>
+        <stop offset="1" stop-color="#ffcf60" stop-opacity="0"/>
+      </radialGradient>
+      <g id="holiday-bulb">
+        <circle cy="6" r="8" fill="url(#light-halo)"/>
+        <ellipse cy="6" rx="3.4" ry="4.6" fill="currentColor"/>
+        <ellipse cx="-1" cy="5" rx=".85" ry="1.6" fill="white" opacity=".8"/>
+      </g>
+      <pattern id="holiday-strand" width="264" height="28" patternUnits="userSpaceOnUse">
+        <path d="M0 1Q132 25 264 1" fill="none" stroke="#478777" stroke-width="1.2"/>
+        <path d="M22 5v3m44 2v3m44 0v3m44-3v3m44-6v3m44-8v3" stroke="#296858" stroke-width="4"/>
+        <g class="bulbs">
+          <use href="#holiday-bulb" transform="translate(22 6) rotate(12)" color="#df3949"/>
+          <use href="#holiday-bulb" transform="translate(154 14)" color="#ffb324"/>
+        </g>
+        <g class="bulbs">
+          <use href="#holiday-bulb" transform="translate(66 11) rotate(6)" color="#ffb324"/>
+          <use href="#holiday-bulb" transform="translate(198 11) rotate(-6)" color="#df3949"/>
+        </g>
+        <g class="bulbs">
+          <use href="#holiday-bulb" transform="translate(110 14)" color="#13aa88"/>
+          <use href="#holiday-bulb" transform="translate(242 6) rotate(-12)" color="#13aa88"/>
+        </g>
+      </pattern>
+    </defs>
+    <rect width="100%" height="100%" fill="url(#holiday-strand)"/>
+  </svg>
   <div class="page">
     <header class="header">
       <div class="brand-lockup">
-        <img class="brand-logo" src="favicon.png" alt="" width="52" height="52" />
+        <div class="brand-mark">
+          <img class="brand-logo" src="favicon.png" alt="" width="52" height="52" />
+          <svg class="holiday-hat" viewBox="0 0 52 34" aria-hidden="true">
+            <path fill="#e9a629" d="M41 9q.5 5 5 5-4.5.5-5 5-.5-4.5-5-5 4.5 0 5-5M34 4q.5 3 3 3-2.5.5-3 3-.5-2.5-3-3 2.5 0 3-3"/>
+            <path fill="#d52e40" d="M4 19Q5 1 16 3Q25 4 32 21L10 27 12 11Z"/>
+            <path fill="#ae1931" d="M5 18Q9 9 16 9Q12 13 15 23L10 26 12 13Z"/>
+            <g fill="#fff" stroke="#c5d9d7" stroke-width=".9">
+              <circle cx="5" cy="18" r="4.2"/>
+              <path d="M9 24Q17 16 30 17C34 17 35 23 31 23Q21 22 13 29C9 32 6 27 9 24Z"/>
+            </g>
+          </svg>
+          <script>
+            // Holiday season in Brasilia time, through January 6 inclusive.
+            const holidayNow = Date.now();
+            if (holidayNow >= Date.parse("2026-12-16T00:00:00-03:00") &&
+                holidayNow < Date.parse("2027-01-07T00:00:00-03:00")) {
+              document.documentElement.classList.add("is-christmas");
+            }
+          </script>
+        </div>
         <div>
           <h1>ITF Juniors Live Ranking</h1>
           <div class="creator">
@@ -5494,6 +5588,15 @@ body.official-ranking-view .side {
       </div>
 
       <aside class="support-invite" aria-labelledby="supportInviteTitle">
+        <svg class="holiday-holly" viewBox="0 0 42 28" aria-hidden="true">
+          <path fill="#08765a" d="M24 13Q19 5 15 3Q14 7 8 4Q8 9 1 10Q7 12 6 17Q12 14 14 19Q17 15 24 13Z"/>
+          <path fill="#14936b" d="M26 13Q26 7 31 1Q32 6 38 4Q35 10 41 12Q36 14 37 19Q32 17 31 23Q27 20 26 13Z"/>
+          <path fill="none" stroke="#91d9a9" stroke-linecap="round" d="M8 10Q17 10 24 14M27 15L34 8"/>
+          <circle fill="#b01f38" cx="26" cy="17" r="4.7"/>
+          <circle fill="#df3042" cx="21" cy="13" r="4.6"/>
+          <circle fill="#ef4350" cx="28" cy="10" r="4.4"/>
+          <path fill="none" stroke="#ffbdb3" stroke-linecap="round" stroke-width="1.6" d="M19 12l1-1M26 9l1-1"/>
+        </svg>
         <strong id="supportInviteTitle" data-support-label="title">O site é, e sempre será gratuito.</strong>
         <small data-support-label="description">O ranking te ajudou a acompanhar um atleta? Com US$ 1 você já ajuda a manter o site no ar.</small>
         <div class="support-invite-actions">
