@@ -5604,10 +5604,12 @@ body.official-ranking-view .side {
       .favorites-tools .table-hint { padding: 3px 0; background: none; border: none; box-shadow: none; }
       .favorites-tools .table-hint::before { display: none; }
       .favorites-filter { min-height: 35px; }
-      .table-scroll-wrap td.player .player-name { display: flex; flex-wrap: wrap; align-items: center; gap: 1px 4px; }
-      .table-scroll-wrap td.player .player-link { flex: 1 0 100%; min-height: 24px; }
-      .player-name .favorite-toggle { flex-basis: 32px; height: 28px; }
-      .player-name .favorite-toggle svg { width: 17px; height: 17px; }
+      body:not(.official-ranking-view) .table-scroll-wrap :is(th,td):nth-child(2) { width: 29%; }
+      body:not(.official-ranking-view) .table-scroll-wrap :is(th,td):nth-child(4) { width: 15%; }
+      .table-scroll-wrap td.player .player-name { flex-wrap: nowrap; align-items: center; gap: 3px; }
+      .table-scroll-wrap td.player .player-link { flex: 1 1 auto; min-width: 0; min-height: 28px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .player-name .favorite-toggle { flex-basis: 24px; height: 28px; margin-inline: -4px; }
+      .player-name .favorite-toggle svg { width: 11px; height: 11px; }
     }
   </style>
 </head>
