@@ -234,7 +234,7 @@ async function main() {
     return;
   }
 
-  const browser = await chromium.launch({ headless: IS_CI ? true : false });
+  const browser = await chromium.launch({ channel: process.env.ITF_BROWSER_CHANNEL || undefined, headless: IS_CI ? true : false });
   const context = await browser.newContext({
     viewport: { width: 1400, height: 900 },
     locale: "en-US",

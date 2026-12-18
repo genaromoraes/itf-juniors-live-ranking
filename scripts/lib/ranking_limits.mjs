@@ -8,9 +8,23 @@ export const BASE_STATE_RADAR1500_ACTIVE = "RADAR1500_ACTIVE";
 
 export const LEGACY_BASE_LIMIT_PER_GENDER = 500;
 export const TOP1000_BASE_LIMIT_PER_GENDER = 1000;
-export const PUBLIC_RANK_LIMIT_PER_GENDER = 1000;
+export const BASE_STATE_FILE = path.join("data", "config", "base_state.json");
+export const TOP2000_PREVIEW = Object.freeze({
+  public_limit_per_gender: 2000,
+  radar_limit_per_gender: 2500,
+});
+export const BASE_STATE_RADAR2500_ACTIVE = "RADAR2500_ACTIVE";
+const VALID_BASE_STATES = new Set([
+  BASE_STATE_LEGACY_500,
+  BASE_STATE_TOP1000_STAGING,
+  BASE_STATE_TOP1000_ACTIVE,
+  BASE_STATE_RADAR1500_ACTIVE,
+  BASE_STATE_RADAR2500_ACTIVE,
+]);
+const expanded = getBaseState() === BASE_STATE_RADAR2500_ACTIVE;
+export const PUBLIC_RANK_LIMIT_PER_GENDER = expanded ? TOP2000_PREVIEW.public_limit_per_gender : 1000;
 // Target for the expanded tracked base; activation requires a validated manifest.
-export const RADAR_LIMIT_PER_GENDER = 1500;
+export const RADAR_LIMIT_PER_GENDER = expanded ? TOP2000_PREVIEW.radar_limit_per_gender : 1500;
 export const CANDIDATE_WATCH_RANK_PER_GENDER = PUBLIC_RANK_LIMIT_PER_GENDER;
 export const DISPLAY_LIMIT_PER_GENDER = PUBLIC_RANK_LIMIT_PER_GENDER;
 export const INVESTIGATION_RANK_PER_GENDER = CANDIDATE_WATCH_RANK_PER_GENDER;
@@ -22,7 +36,7 @@ export const MIN_SAFE_RECONCILIATION_EXACT_PERCENTAGE = 99.75;
 
 export const EXTERNAL_CANDIDATE_FALLBACK_MARGIN = 40;
 
-export const BASE_STATE_FILE = path.join("data", "config", "base_state.json");
+
 
 export function isSafePartialReconciliation({
   exact,
@@ -89,12 +103,7 @@ export function validateCompetitionRanks(values, expectedCount) {
   return { valid: true, ranks };
 }
 
-const VALID_BASE_STATES = new Set([
-  BASE_STATE_LEGACY_500,
-  BASE_STATE_TOP1000_STAGING,
-  BASE_STATE_TOP1000_ACTIVE,
-  BASE_STATE_RADAR1500_ACTIVE,
-]);
+
 
 export function getBaseState({ cwd = process.cwd() } = {}) {
   const filePath = path.resolve(cwd, BASE_STATE_FILE);
@@ -112,7 +121,8 @@ export function getBaseState({ cwd = process.cwd() } = {}) {
 }
 
 export function getActiveBaseLimitPerGender(options = {}) {
-  if (getBaseState(options) === BASE_STATE_RADAR1500_ACTIVE) return RADAR_LIMIT_PER_GENDER;
+  if (getBaseState(options) === BASE_STATE_RADAR2500_ACTIVE) return TOP2000_PREVIEW.radar_limit_per_gender;
+  if (getBaseState(options) === BASE_STATE_RADAR1500_ACTIVE) return 1500;
   return getBaseState(options) === BASE_STATE_TOP1000_ACTIVE
     ? TOP1000_BASE_LIMIT_PER_GENDER
     : LEGACY_BASE_LIMIT_PER_GENDER;
@@ -129,8 +139,14 @@ export function getBaseStateLabel(options = {}) {
 // Official collectors and validators read the active base size at process start.
 // Legacy Top 1000 migration tools retain their explicit TOP1000 constants.
 export function getTrackedBaseLimitPerGender(options = {}) {
-  return getBaseState(options) === BASE_STATE_RADAR1500_ACTIVE
-    ? RADAR_LIMIT_PER_GENDER : TOP1000_BASE_LIMIT_PER_GENDER;
+  return Math.max(getActiveBaseLimitPerGender(options), TOP1000_BASE_LIMIT_PER_GENDER);
 }
 export const TRACKED_BASE_LIMIT_PER_GENDER = getTrackedBaseLimitPerGender();
 export const TRACKED_BASE_TOTAL = TRACKED_BASE_LIMIT_PER_GENDER * 2;
+
+
+export function stagingLimits(profile) {
+  if (profile === 'top2000') return TOP2000_PREVIEW;
+  if (profile !== 'legacy') throw new Error('Unknown staging profile');
+  return {public_limit_per_gender: 1000, radar_limit_per_gender: 1500};
+}

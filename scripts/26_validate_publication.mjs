@@ -1,3 +1,4 @@
+import {parseRankingCsv} from "./lib/ranking_csv.mjs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { parse } from "csv-parse/sync";
@@ -19,6 +20,11 @@ function isTrue(value) {
 
 async function readCsv(filePath, { optional = false } = {}) {
   try {
+    // Only membership in the official ledger is needed for this check.
+    if (path.basename(filePath) === "points_ledger.csv") {
+      const data = (await fs.readFile(filePath, "utf8")).replace(/^\uFEFF/, "");
+      return {present:true, rows:parseRankingCsv(data, {columns:["player_id"]})};
+    }
     return {
       present: true,
       rows: parse(await fs.readFile(filePath, "utf8"), {
@@ -111,6 +117,14 @@ async function main() {
   try {
     const coverage = certifyUniverse(universe.rows, snapshot.rows);
     result.coverage = coverage;
+    if (strict && result.public_limit_per_gender === 2000) {
+      for (const gender of ['M','F']) {
+        const group=publicRanking.rows.filter(r=>r.gender===gender);
+        const cut=Math.min(...group.map(r=>Number(r.live_points)));
+        if (group.length < 2000 || !Number.isFinite(cut) || cut <= coverage.genders[gender].unlisted_points_upper_bound)
+          result.errors.push('Cobertura insuficiente para garantir o corte de '+gender);
+      }
+    }
     if (candidates.rows.some(row => row.official_points_status === 'BOUNDED' &&
         (!Number.isFinite(Number(row.official_points_upper_bound)) ||
           Number(row.official_points_upper_bound) < coverage.unlisted_points_upper_bound ||

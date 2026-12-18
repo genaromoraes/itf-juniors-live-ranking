@@ -25,8 +25,8 @@ export const PUBLIC_BOUNDARY_AUDIT_COLUMNS = [
   "calculated_at",
 ];
 
-export const PUBLIC_BOUNDARY_START_RANK = 950;
-export const PUBLIC_BOUNDARY_END_RANK = 1050;
+export const PUBLIC_BOUNDARY_START_RANK = PUBLIC_RANK_LIMIT_PER_GENDER - 50;
+export const PUBLIC_BOUNDARY_END_RANK = PUBLIC_RANK_LIMIT_PER_GENDER + 50;
 
 function normalizeGender(value) {
   const gender = cleanText(value).toUpperCase();
@@ -76,8 +76,10 @@ export function buildPublicBoundaryAudit({
   playersRows = [],
   candidateRows = [],
   universeRows = [],
-  startRank = PUBLIC_BOUNDARY_START_RANK,
-  endRank = PUBLIC_BOUNDARY_END_RANK,
+  baseState,
+  publicLimit = baseState ? (baseState === "RADAR2500_ACTIVE" ? 2000 : 1000) : PUBLIC_RANK_LIMIT_PER_GENDER,
+  startRank = publicLimit - 50,
+  endRank = publicLimit + 50,
 } = {}) {
   const trackedIds = ids(playersRows);
   const candidatesById = new Map(
@@ -132,7 +134,7 @@ export function buildPublicBoundaryAudit({
         candidate_status: cleanText(candidate.candidate_status),
         breakdown_fetched: cleanText(candidate.breakdown_fetched),
         entered_public_ranking:
-          liveRank && toNumber(liveRank) <= PUBLIC_RANK_LIMIT_PER_GENDER ? "true" : "false",
+          liveRank && toNumber(liveRank) <= publicLimit ? "true" : "false",
         ranking_date: cleanText(row.ranking_date || official.ranking_date),
         calculated_at: cleanText(row.calculated_at),
       };
@@ -164,20 +166,22 @@ export function validatePublicationData({
 } = {}) {
   const errors = [];
   const warnings = [];
+  const publicLimit = cleanText(baseState) === "RADAR2500_ACTIVE" ? 2000 : 1000;
+  const boundaryEnd = publicLimit + 50;
   const playersByGender = countByGender(playersRows);
   const snapshotByGender = countByGender(snapshotRows);
   const liveByGender = countByGender(liveRankingRows);
   const expectedPublicRows = liveRankingRows.filter(
-    (row) => toNumber(row.live_rank) > 0 && toNumber(row.live_rank) <= PUBLIC_RANK_LIMIT_PER_GENDER
+    (row) => toNumber(row.live_rank) > 0 && toNumber(row.live_rank) <= publicLimit
   );
   const publicByGender = countByGender(publicRankingRows);
 
-  if (!["TOP1000_ACTIVE", "RADAR1500_ACTIVE"].includes(cleanText(baseState))) {
+  if (!["TOP1000_ACTIVE", "RADAR1500_ACTIVE", "RADAR2500_ACTIVE"].includes(cleanText(baseState))) {
     errors.push(`Estado da base deve estar ativo, recebido ${cleanText(baseState) || "vazio"}.`);
   }
 
   for (const gender of ["M", "F"]) {
-    const expectedBaseSize = cleanText(baseState) === "RADAR1500_ACTIVE" ? RADAR_LIMIT_PER_GENDER : TOP1000_BASE_LIMIT_PER_GENDER;
+    const expectedBaseSize = cleanText(baseState) === "RADAR2500_ACTIVE" ? 2500 : cleanText(baseState) === "RADAR1500_ACTIVE" ? 1500 : TOP1000_BASE_LIMIT_PER_GENDER;
     if (playersByGender[gender] !== expectedBaseSize) {
       errors.push(
         `players.csv precisa ter ${expectedBaseSize} atletas ${gender}; recebeu ${playersByGender[gender]}.`
@@ -188,14 +192,14 @@ export function validatePublicationData({
         `rankings_snapshot.csv precisa ter ${expectedBaseSize} atletas ${gender}; recebeu ${snapshotByGender[gender]}.`
       );
     }
-    if (liveByGender[gender] < PUBLIC_RANK_LIMIT_PER_GENDER) {
+    if (liveByGender[gender] < publicLimit) {
       errors.push(
-        `Ranking live precisa ter ao menos ${PUBLIC_RANK_LIMIT_PER_GENDER} atletas ${gender}; recebeu ${liveByGender[gender]}.`
+        `Ranking live precisa ter ao menos ${publicLimit} atletas ${gender}; recebeu ${liveByGender[gender]}.`
       );
     }
-    if (publicByGender[gender] < PUBLIC_RANK_LIMIT_PER_GENDER) {
+    if (publicByGender[gender] < publicLimit) {
       errors.push(
-        `Faixa publica precisa ter ao menos ${PUBLIC_RANK_LIMIT_PER_GENDER} atletas ${gender}; recebeu ${publicByGender[gender]}.`
+        `Faixa publica precisa ter ao menos ${publicLimit} atletas ${gender}; recebeu ${publicByGender[gender]}.`
       );
     }
   }
@@ -205,11 +209,11 @@ export function validatePublicationData({
   }
   const invalidPublicRanks = publicRankingRows.filter((row) => {
     const rank = toNumber(row.live_rank);
-    return rank < 1 || rank > PUBLIC_RANK_LIMIT_PER_GENDER;
+    return rank < 1 || rank > publicLimit;
   });
   if (invalidPublicRanks.length > 0) {
     errors.push(
-      `Arquivo publico contem ${invalidPublicRanks.length} atleta(s) fora do limite Top ${PUBLIC_RANK_LIMIT_PER_GENDER}.`
+      `Arquivo publico contem ${invalidPublicRanks.length} atleta(s) fora do limite Top ${publicLimit}.`
     );
   }
   const expectedPublicKeys = expectedPublicRows
@@ -222,7 +226,7 @@ export function validatePublicationData({
     expectedPublicKeys.length !== actualPublicKeys.length ||
     expectedPublicKeys.some((key, index) => key !== actualPublicKeys[index])
   ) {
-    errors.push("Arquivo publico diverge da faixa Top 1000 calculada no ranking completo.");
+    errors.push("Arquivo publico diverge da faixa publica calculada no ranking completo.");
   }
 
   for (const [label, rows] of [
@@ -387,8 +391,8 @@ export function validatePublicationData({
       errors.push(`Data do universo ${universeDates[0]} diverge do snapshot ${snapshotDates[0]}.`);
     }
     for (const gender of ["M", "F"]) {
-      if (universeByGender[gender] < PUBLIC_BOUNDARY_END_RANK) {
-        const message = `Universo oficial precisa chegar ao rank ${PUBLIC_BOUNDARY_END_RANK} de ${gender} para auditar a fronteira publica; recebeu ${universeByGender[gender]} atletas.`;
+      if (universeByGender[gender] < boundaryEnd) {
+        const message = `Universo oficial precisa chegar ao rank ${boundaryEnd} de ${gender} para auditar a fronteira publica; recebeu ${universeByGender[gender]} atletas.`;
         if (strict) errors.push(message);
         else warnings.push(message);
       }
@@ -410,6 +414,14 @@ export function validatePublicationData({
   if (weekResultsErrorRows.length > 0) {
     errors.push(`Coleta semanal possui ${weekResultsErrorRows.length} erro(s).`);
   }
+  if (strict && cleanText(baseState) === "RADAR2500_ACTIVE") {
+    if (PUBLIC_RANK_LIMIT_PER_GENDER !== 2000 || RADAR_LIMIT_PER_GENDER !== 2500) errors.push("Perfil de cobertura inconsistente.");
+    if (!weekMatchesRows.length || !weekPlayerResultsRows.length ||
+        !weekTournamentsRows.some(r => r.tournament_key && r.week_start === snapshotRows[0]?.ranking_date) ||
+        weekTournamentsRows.some(r => r.week_start !== snapshotRows[0]?.ranking_date)) {
+      errors.push("Pacote semanal incompleto ou de outra semana. Publicacao bloqueada.");
+    }
+  }
   if (strict && weekTournamentsRows.length === 0) {
     errors.push("Nenhum torneio semanal foi coletado.");
   }
@@ -422,6 +434,7 @@ export function validatePublicationData({
 
   const externalPublicRows = publicRankingRows.filter((row) => !playerIds.has(cleanText(row.player_id)));
   const boundaryRows = buildPublicBoundaryAudit({
+    publicLimit,
     liveRankingRows,
     playersRows,
     candidateRows,
@@ -431,7 +444,7 @@ export function validatePublicationData({
   return {
     valid: errors.length === 0,
     strict,
-    public_limit_per_gender: PUBLIC_RANK_LIMIT_PER_GENDER,
+    public_limit_per_gender: publicLimit,
     ranking_date: snapshotDates.length === 1 ? snapshotDates[0] : "",
     counts: {
       players: playersRows.length,

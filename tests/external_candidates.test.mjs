@@ -1,3 +1,4 @@
+import {PUBLIC_RANK_LIMIT_PER_GENDER as size} from "../scripts/lib/ranking_limits.mjs";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
@@ -40,17 +41,17 @@ const pointsTableRows = [
 
 function rankingRows() {
   return [
-    ...Array.from({ length: 1000 }, (_, index) => ({
+    ...Array.from({ length: size }, (_, index) => ({
       player_id: `m${index + 1}`,
       gender: "M",
       live_rank: String(index + 1),
-      live_points: String(1100 - index),
+      live_points: String(size + 100 - index),
     })),
-    ...Array.from({ length: 1000 }, (_, index) => ({
+    ...Array.from({ length: size }, (_, index) => ({
       player_id: `f${index + 1}`,
       gender: "F",
       live_rank: String(index + 1),
-      live_points: String(1100 - index),
+      live_points: String(size + 100 - index),
     })),
   ];
 }

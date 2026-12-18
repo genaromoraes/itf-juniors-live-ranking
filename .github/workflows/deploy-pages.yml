@@ -131,6 +131,7 @@ jobs:
           # promotes the new official base. If a complete package for that same
           # week was collected before the base was published, reuse it instead
           # of showing an empty initial week while waiting for another scrape.
+          PREFER_VALIDATED_TOP2000: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[top2000-validated]') }}
           REUSE_CACHED_WEEKLY_PACKAGE: ${{ ((github.event_name == 'push' && !contains(github.event.head_commit.message, '[fresh-pages]')) || (github.event_name == 'workflow_dispatch' && inputs.use_committed_data == true)) && 'true' || 'false' }}
           REQUIRE_COMPLETE_PACKAGE: ${{ (((github.event_name == 'push' && !contains(github.event.head_commit.message, '[fresh-pages]')) || (github.event_name == 'workflow_dispatch' && inputs.use_committed_data == true))) && 'true' || 'false' }}
         run: |
@@ -187,6 +188,7 @@ jobs:
             : readFirstValue(path.join(cleanDir, 'week_tournaments.csv'), 'week_start');
           const previousWeek = readFirstValue(path.join(previousDir, 'week_tournaments.csv'), 'week_start');
           const previousIsComplete =
+            process.env.PREFER_VALIDATED_TOP2000 !== "true" &&
             previousWeek &&
             previousWeek === committedWeek &&
             requiredWeeklyFiles.every((file) => fs.existsSync(path.join(previousDir, file))) &&
@@ -198,8 +200,10 @@ jobs:
           // matches in that case; keep the newly promoted official universe.
           const cachedUniverseWeek = readFirstValue(path.join(previousDir, 'rankings_universe.csv'), 'ranking_date');
           const officialWeek = readFirstValue(path.join(cleanDir, 'rankings_snapshot.csv'), 'ranking_date');
+          const compatibleUniverse = dataRowCount(path.join(previousDir, 'rankings_universe.csv')) >=
+            dataRowCount(path.join(cleanDir, 'rankings_snapshot.csv'));
           const reusableFiles = weeklyFiles.filter(file =>
-            file.startsWith('week_') || (officialWeek && cachedUniverseWeek === officialWeek)
+            file.startsWith('week_') || (officialWeek && cachedUniverseWeek === officialWeek && compatibleUniverse)
           );
 
           fs.mkdirSync(targetDir, { recursive: true });
@@ -234,6 +238,9 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Check expanded roster before processing
+        run: node scripts/check_top2000_base.mjs
 
       - name: Run regression tests
         run: npm test
@@ -302,7 +309,10 @@ jobs:
           const previousWeek = readFirst(path.join(previousDir, 'week_tournaments.csv'), 'week_start');
           const committedWeek = readFirst(path.join(committedDir, 'week_tournaments.csv'), 'week_start');
           const previousComplete = requiredFiles.every((file) => fs.existsSync(path.join(previousDir, file)));
-          const usePrevious = previousComplete && previousWeek && previousWeek === officialDate;
+          const usePrevious = previousComplete && previousWeek && previousWeek === officialDate &&
+            readFirst(path.join(previousDir,'rankings_universe.csv'),'ranking_date') === officialDate &&
+            fs.readFileSync(path.join(previousDir,'rankings_universe.csv'),'utf8').trim().split('\n').length >=
+            fs.readFileSync(path.join(cleanDir,'rankings_snapshot.csv'),'utf8').trim().split('\n').length;
           const sourceDir = usePrevious ? previousDir : committedDir;
 
           console.log(`Scrape falhou; restaurando ${usePrevious ? 'o ultimo pacote semanal valido' : 'o pacote commitado'}.`);

@@ -58,7 +58,7 @@ const STEPS = [
     args: ["scripts/08_calculate_live_ranking_with_drops.mjs"],
   },
   {
-    name: "Validar estrutura do pacote publico Top 1000",
+    name: "Validar estrutura do pacote publico",
     command: "node",
     args: ["scripts/26_validate_publication.mjs", "--strict=true"],
     requiredOutputs: [

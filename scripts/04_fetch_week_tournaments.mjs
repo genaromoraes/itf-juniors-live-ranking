@@ -966,7 +966,7 @@ export async function main(cliArgs = parseArgs()) {
     return;
   }
 
-  const browser = await chromium.launch({
+  const browser = await chromium.launch({ channel: process.env.ITF_BROWSER_CHANNEL || undefined,
     headless: IS_CI ? true : false,
   });
 

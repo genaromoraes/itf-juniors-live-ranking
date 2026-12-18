@@ -6,9 +6,10 @@ import {
   BASE_STATE_FILE,
   BASE_STATE_LEGACY_500,
   BASE_STATE_RADAR1500_ACTIVE,
-  RADAR_LIMIT_PER_GENDER,
+  BASE_STATE_RADAR2500_ACTIVE,
 } from "./ranking_limits.mjs";
 
+const RADAR_LIMIT_PER_GENDER = 1500; // Historical migration target
 const PUBLIC_LIMIT_PER_GENDER = 1000;
 const TOTAL = RADAR_LIMIT_PER_GENDER * 2;
 const REQUIRED_FILES = ["players.csv", "rankings_snapshot.csv", "points_ledger.csv"];
@@ -175,6 +176,7 @@ export async function promoteRadar1500Base({
   const paths = resolveRadarPromotionPaths(cwd, baseDir);
   const validation = await getRadarStagingValidation(paths);
   const currentState = await readCurrentState(paths.configState);
+  if (currentState === BASE_STATE_RADAR2500_ACTIVE) throw Error("Legacy promotion cannot replace the expanded base.");
   const plan = {
     would_promote: validation.valid,
     confirm_required: true,

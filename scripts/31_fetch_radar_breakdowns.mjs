@@ -59,7 +59,7 @@ const selected=queue.filter(r=>['FETCH_REQUIRED','FETCH_ERROR','BLOCKED'].includ
   (process.argv.includes('--include-history-review')&&r.status==='HISTORY_REVIEW_REQUIRED'))
   .sort((a,b)=>Number(a.rank)-Number(b.rank)||a.gender.localeCompare(b.gender)).slice(0,limit);
 if(!process.argv.includes('--cache-only')&&selected.length){
-  const browser=await chromium.launch({headless:true});
+  const browser=await chromium.launch({channel: process.env.ITF_BROWSER_CHANNEL || undefined, headless:true});
   try{
     const page=await browser.newPage({locale:'en-US'});
     await page.goto('https://www.world.tennis/en/rankings/world-tennis-tour-junior-rankings/',{waitUntil:'domcontentloaded',timeout:60000});

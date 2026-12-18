@@ -589,7 +589,7 @@ export function extractMatchesFromDrawsheet(drawsheet, eventInfo, tournament) {
   return matches;
 }
 
-function flattenEventsFromFilters(filtersJson) {
+export function flattenEventsFromFilters(filtersJson) {
   const tournamentId = filtersJson.tournamentId;
   const tourType = filtersJson.tourType || "N";
   const weekNumber = filtersJson.weekNumber ?? 0;
@@ -1446,13 +1446,21 @@ async function processTournament(page, tournament, paths) {
 
     await page.waitForTimeout(2500);
 
-    const filters = await fetchEventFilters(page, tournament);
+    const saved = process.env.ITF_RECOVER_DRAW_FILE
+      ? JSON.parse(await fs.readFile(process.env.ITF_RECOVER_DRAW_FILE, 'utf8')) : null;
+    if (saved && (saved.tournament.tournament_key !== tournament.tournament_key ||
+                  saved.tournament.week_start !== tournament.week_start))
+      throw Error('Chaves salvas de outro torneio ou semana.');
+    const filters = saved ? {url:saved.filters_url, json:saved.filters_json,
+      events:flattenEventsFromFilters(saved.filters_json)} : await fetchEventFilters(page, tournament);
 
     console.log(`Eventos encontrados: ${filters.events.length}`);
 
     for (const eventInfo of filters.events) {
       try {
-        const drawsheet = await fetchDrawsheet(page, eventInfo);
+        const cached = saved?.raw_draws.find(d => JSON.stringify(d.eventInfo) === JSON.stringify(eventInfo) && d.matches_count > 0);
+        if (cached) console.log('Chave preservada:',cached.matches_count);
+        const drawsheet = cached || await fetchDrawsheet(page, eventInfo);
         const matches = extractMatchesFromDrawsheet(drawsheet.json, eventInfo, tournament);
 
         console.log(`Partidas extraidas: ${matches.length}`);
@@ -1594,7 +1602,7 @@ export async function main(cliArgs = parseArgs()) {
   console.log(`Jitter maximo por pausa: ${REQUEST_JITTER_MS / 1000}s`);
   console.log(`Tentativas por request: ${MAX_RETRIES}`);
 
-  const browser = await chromium.launch({
+  const browser = await chromium.launch({ channel: process.env.ITF_BROWSER_CHANNEL || undefined,
     headless: IS_CI ? true : false,
   });
 
@@ -1661,7 +1669,7 @@ export async function main(cliArgs = parseArgs()) {
     }
 
     if (isTargetedRecovery) {
-      allErrors = mergeTargetedRecoveryErrors(
+      if (!process.env.ITF_RECOVER_DRAW_FILE) allErrors = mergeTargetedRecoveryErrors(
         existingErrors,
         allErrors,
         requestedTournamentKeys

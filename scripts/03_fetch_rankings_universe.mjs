@@ -684,6 +684,7 @@ export async function collectRankingUniverseIncremental({
       const take = pageTake(skip, endRank, pageSize);
       let pageResult;
       try {
+        console.log("Consultando", genderManifestKey(genderInfo), skip+1, "-", skip+take);
         pageResult = await fetchPage(genderInfo, take, skip);
       } catch (err) {
         manifest.status = err.isBlocked ? STATUS_BLOCKED : STATUS_INVALID;
@@ -751,7 +752,7 @@ async function main() {
     `Coletando universo incremental: ranks ${startRank}-${endRank}, page-size ${pageSize}.`
   );
 
-  const browser = await chromium.launch({ headless: IS_CI ? true : false });
+  const browser = await chromium.launch({channel: process.env.ITF_BROWSER_CHANNEL || undefined, headless: IS_CI ? true : false });
   const context = await browser.newContext({
     viewport: { width: 1400, height: 900 },
     locale: "en-US",
@@ -783,6 +784,7 @@ async function main() {
       fetchPage: (genderInfo, take, skip) => fetchRankingPage(page, genderInfo, take, skip),
     });
 
+    if (result.manifest.last_error) console.error("Motivo:", result.manifest.last_error);
     console.log(`Status da coleta: ${result.status}`);
     console.log(`Paginas novas nesta execucao: ${result.pagesFetched}`);
     console.log(`Masculino: ${result.manifest.boys.rows_collected}/${targetPerGender}`);
@@ -809,3 +811,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.exit(1);
   });
 }
+
+

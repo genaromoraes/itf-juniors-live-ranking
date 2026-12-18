@@ -35,7 +35,7 @@ export function certifyUniverse(universe, snapshot) {
       groups++;
       i = end;
     }
-    if (count < 1500 || !groups || !Number.isFinite(bound)) throw new Error(`Cobertura oficial insuficiente para ${gender}.`);
+    if (count < Math.max(1500, snapshot.filter(row => row.gender === gender).length) || !groups || !Number.isFinite(bound)) throw new Error(`Cobertura oficial insuficiente para ${gender}.`);
     coverage[gender] = { certified_players: count, unlisted_points_upper_bound: bound };
   }
   return { ranking_date: date, genders: coverage,

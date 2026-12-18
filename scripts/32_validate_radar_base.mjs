@@ -3,12 +3,15 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { readCsv, calculateLedgerPoints, compareCalculatedAgainstSnapshot, validateLedgerRows } from './lib/official_ledger_validation.mjs';
 import { officialCutoff } from './lib/radar_base.mjs';
-import { validateCompetitionRanks, RADAR_LIMIT_PER_GENDER } from './lib/ranking_limits.mjs';
+import { validateCompetitionRanks, stagingLimits } from './lib/ranking_limits.mjs';
 
 const base=path.resolve(process.argv.find(v=>v.startsWith('--base-dir='))?.slice(11)||'data/staging/radar_2026-09-07/base');
 const [players,snapshot,ledger,queue]=await Promise.all(['players.csv','rankings_snapshot.csv','points_ledger.csv','queue.csv'].map(f=>readCsv(path.join(base,f))));
 const manifest=JSON.parse(await fs.readFile(path.join(base,'manifest.json'),'utf8'));
+const limits=stagingLimits(manifest.profile ?? 'legacy');
+const limit=limits.radar_limit_per_gender;
 const errors=[];
+if (manifest.radar_limit_per_gender!==limit || manifest.public_limit_per_gender!==limits.public_limit_per_gender) errors.push('Staging profile mismatch.');
 const byId=rows=>new Set(rows.map(r=>r.player_id).filter(Boolean));
 const ids=byId(players),snapshotIds=byId(snapshot),ledgerIds=byId(ledger);
 if(ids.size!==players.length||snapshotIds.size!==snapshot.length)errors.push('Duplicate or blank roster IDs.');
@@ -25,7 +28,7 @@ if(snapshot.some(r=>r.ranking_date!==manifest.ranking_date))errors.push('Mixed r
 for(const gender of ['M','F']){
   const rows=snapshot.filter(r=>r.gender===gender);
   const sequence=validateCompetitionRanks(rows.map(r=>r.rank),rows.length);
-  if(rows.length<RADAR_LIMIT_PER_GENDER||rows.some(r=>Number(r.rank)>RADAR_LIMIT_PER_GENDER)||!sequence.valid)errors.push(`Invalid radar boundary for ${gender}.`);
+  if(rows.length<limit||rows.some(r=>Number(r.rank)>limit)||!sequence.valid)errors.push(`Invalid radar boundary for ${gender}.`);
 }
 const pending=queue.filter(r=>r.status!=='BREAKDOWN_VALIDATED');
 if(pending.length)errors.push(`${pending.length} additional players remain unvalidated.`);
@@ -36,7 +39,7 @@ if(!totals.valid)errors.push(`Official totals differ: ${totals.exact}/${totals.t
 const fileHashes={};
 for(const f of ['players.csv','rankings_snapshot.csv','points_ledger.csv','queue.csv'])fileHashes[f]=createHash('sha256').update(await fs.readFile(path.join(base,f))).digest('hex');
 const report={generated_at:new Date().toISOString(),ranking_date:manifest.ranking_date,valid:errors.length===0,
-  public_limit_per_gender:1000,radar_limit_per_gender:RADAR_LIMIT_PER_GENDER,players:players.length,
+  ...limits,players:players.length,
   ledger_players:ledgerIds.size,exact:totals.exact,total:totals.total,validated_additional:queue.length-pending.length,
   pending_additional:pending.length,hashes:fileHashes,errors};
 await fs.writeFile(path.join(base,'validation.json'),JSON.stringify(report,null,2)+'\n');

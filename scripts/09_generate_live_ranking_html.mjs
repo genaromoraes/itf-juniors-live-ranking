@@ -5810,6 +5810,13 @@ body.official-ranking-view .side {
     const rankingPayload = ${dataJson};
     const rankingData = (${unpackRanking.toString()})(rankingPayload);
     rankingPayload.rows = null;
+    const rowsByGender = {M:[], F:[]};
+    for (const row of rankingData) rowsByGender[row.gender]?.push(row);
+    const searchNames = new Map();
+    function matchesAthlete(row, search) {
+      if (!searchNames.has(row.player_id)) searchNames.set(row.player_id, normalizeSearchText(row.player_name));
+      return searchNames.get(row.player_id).includes(search);
+    }
     const detailFiles = ${JSON.stringify(detailAssets.map(asset => asset.fileName))};
     const publicRankLimitPerGender = ${PUBLIC_RANK_LIMIT_PER_GENDER};
     const brazilRankLimitPerGender = ${RADAR_LIMIT_PER_GENDER};
@@ -5876,7 +5883,7 @@ body.official-ranking-view .side {
         turnoverBase: "Virada",
         turnover: "Virada de ano",
         turnoverTitle: "Ranking sem atletas nascidos em ",
-        brazilTop1500Summary: "Brasileiros Top 1500",
+        brazilTop1500Summary: "Brasileiros Top ${RADAR_LIMIT_PER_GENDER}",
         category: "Categoria",
         filterCategory: "Filtrar categoria",
         boys: "Masculino",
@@ -5962,7 +5969,7 @@ body.official-ranking-view .side {
         turnoverBase: "Turnover",
         turnover: "Year-end turnover",
         turnoverTitle: "Ranking without players born in ",
-        brazilTop1500Summary: "Brazilian Top 1500 players",
+        brazilTop1500Summary: "Brazilian Top ${RADAR_LIMIT_PER_GENDER} players",
         category: "Category",
         filterCategory: "Filter category",
         boys: "Boys",
@@ -6048,7 +6055,7 @@ body.official-ranking-view .side {
         turnoverBase: "Cambio de año",
         turnover: "Cambio de año",
         turnoverTitle: "Ranking sin jugadores nacidos en ",
-        brazilTop1500Summary: "Brasileños Top 1500",
+        brazilTop1500Summary: "Brasileños Top ${RADAR_LIMIT_PER_GENDER}",
         category: "Categoría",
         filterCategory: "Filtrar categoría",
         boys: "Masculino",
@@ -6341,7 +6348,7 @@ body.official-ranking-view .side {
 
     function getCountryDisplayName(country) {
       if (!country) return "";
-      if (country.code === "BRA") return "Brasil (Top 1500)";
+      if (country.code === "BRA") return "Brasil (Top ${RADAR_LIMIT_PER_GENDER})";
 
       return country.name && country.name !== country.code
         ? country.code + " - " + country.name
@@ -6954,7 +6961,7 @@ body.official-ranking-view .side {
           return false;
         }
 
-        if (athleteSearch && !includesSearch(row.player_name, athleteSearch)) {
+        if (athleteSearch && !matchesAthlete(row, athleteSearch)) {
           return false;
         }
 
@@ -7702,7 +7709,7 @@ body.official-ranking-view .side {
       if (!preserveLimit) visibleRowLimit = INITIAL_ROWS;
 
       const rows = sortRows(
-        withGenerationRanks(rankingData.filter(makeRowFilter()))
+        withGenerationRanks((rowsByGender[genderFilter.value] || rankingData).filter(makeRowFilter()))
           .filter(passesDisplayLimit)
       );
       const renderedRows = rows.slice(0, visibleRowLimit);
