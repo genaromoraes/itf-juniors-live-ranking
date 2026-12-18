@@ -3341,11 +3341,14 @@ function buildHtml(
     }
 
     .language-toggle {
-      grid-template-columns: 1fr 1fr 1fr;
-      width: 142px;
+      grid-template-columns: repeat(3, minmax(max-content, 1fr));
+      width: max-content;
+      flex: 0 0 auto;
     }
 
     .language-toggle button {
+      min-width: max-content;
+      padding: 5px 7px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
