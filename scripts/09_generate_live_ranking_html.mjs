@@ -2716,7 +2716,15 @@ function buildHtml(
   <meta property="og:url" content="${SITE_URL}/" />
   <link rel="icon" href="favicon.png" type="image/png" />
   <script>
-    document.documentElement.dataset.theme = localStorage.getItem("itf-live-theme") || "light";
+    function readPreference(key, fallback) {
+      try { return localStorage.getItem(key) || fallback; }
+      catch { return fallback; }
+    }
+    function savePreference(key, value) {
+      try { localStorage.setItem(key, value); return true; }
+      catch { return false; }
+    }
+    document.documentElement.dataset.theme = readPreference("itf-live-theme", "light");
   </script>
   <style>
     :root {
@@ -3389,8 +3397,12 @@ function buildHtml(
       box-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset;
     }
 
+    .toggle-button { position: relative; }
     .toggle-button input {
       position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
       opacity: 0;
       pointer-events: none;
     }
@@ -5521,6 +5533,79 @@ body.official-ranking-view .side {
       .filters { gap: 5px; padding: 7px; margin-bottom: 10px; }
       .filter > label { margin-bottom: 3px; }
     }
+    .player-link {
+      display: block;
+      cursor: pointer;
+      min-width: 0;
+      text-align: left;
+      font: inherit;
+      color: inherit;
+      background: transparent;
+      border: 0;
+      padding: 0;
+      overflow-wrap: anywhere;
+    }
+    .player-link:focus-visible { outline: 2px solid var(--green-dark); }
+    .favorites-tools {
+      display: flex;
+      width: 100%;
+      align-items: center;
+      gap: 8px;
+    }
+    .favorites-tools .table-hint { flex: 1; min-width: 0; }
+    .favorite-toggle, .favorites-filter {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      border: 0;
+      font: inherit;
+      background: transparent;
+      color: var(--muted);
+      border-radius: 7px;
+      padding: 0;
+      touch-action: manipulation;
+    }
+    .favorite-toggle { flex: 0 0 24px; width: 24px; height: 24px; }
+    .favorite-toggle svg, .favorites-filter svg { width: 15px; height: 15px; flex: none; }
+    .favorite-toggle[aria-pressed="true"] { color: var(--yellow); }
+    .favorite-toggle[aria-pressed="true"] svg, .favorites-filter[aria-pressed="true"] svg { fill: currentColor; }
+    .favorite-toggle:focus-visible, .favorites-filter:focus-visible {
+      outline: 2px solid var(--green-dark);
+      outline-offset: -2px;
+    }
+    .favorites-filter {
+      gap: 5px;
+      min-height: 30px;
+      padding: 3px 9px;
+      background: var(--panel-solid);
+      border: 1px solid var(--border);
+      color: var(--green-dark);
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .favorites-filter[aria-pressed="true"] { background: #08675c; border-color: #08675c; color: white; }
+    .favorites-count { border-radius: 5px; padding: 1px 5px; background: var(--green-soft); color: var(--green-dark); }
+    .favorites-filter[aria-pressed="true"] .favorites-count { background: #ffffff29; color: white; }
+    .profile-head .favorite-toggle { margin-left: auto; flex-basis: 42px; height: 42px; }
+    .profile-head .favorite-toggle svg { width: 23px; height: 23px; }
+    .favorites-status { color: var(--muted); font-size: 11px; line-height: 1.45; }
+    .favorites-status:empty { display: none; }
+    .favorites-status button { font: inherit; font-weight: 700; color: var(--green-dark); border: 0; background: none; cursor: pointer; text-decoration: underline; }
+    @media (hover: hover) {
+      .favorite-toggle:hover { color: var(--yellow); background: var(--yellow-soft); }
+      .favorites-filter:hover { border-color: var(--green-dark); }
+    }
+    @media (max-width: 760px) {
+      .favorites-tools { gap: 5px; }
+      .favorites-tools .table-hint { padding: 3px 0; background: none; border: none; box-shadow: none; }
+      .favorites-tools .table-hint::before { display: none; }
+      .favorites-filter { min-height: 35px; }
+      .table-scroll-wrap td.player .player-name { display: flex; flex-wrap: wrap; align-items: center; gap: 1px 4px; }
+      .table-scroll-wrap td.player .player-link { flex: 1 0 100%; min-height: 24px; }
+      .player-name .favorite-toggle { flex-basis: 32px; height: 28px; }
+      .player-name .favorite-toggle svg { width: 17px; height: 17px; }
+    }
   </style>
 </head>
 <body>
@@ -5730,7 +5815,13 @@ body.official-ranking-view .side {
             <span id="visibleSummary">Carregando...</span>
             <span id="rankingContext">Base oficial: ${escapeHtml(rankingDate || "não informado")}</span>
           </span>
-          <span class="table-hint" id="tableHint">Clique em um atleta para abrir o painel com os detalhes.</span>
+          <div class="favorites-tools">
+            <button type="button" id="favoritesFilter" class="favorites-filter" aria-pressed="false" aria-controls="rankingBody">
+              <span id="favoritesLabel">Mostrar Favoritos</span><span id="favoritesCount" class="favorites-count">0</span>
+            </button>
+            <span class="table-hint" id="tableHint"></span>
+          </div>
+          <div class="favorites-status" id="favoritesStatus" role="status"></div>
           <span class="table-scroll-hint" id="tableScrollHint">Deslize para a direita para ver todos os dados.</span>
         </div>
 
@@ -5854,7 +5945,7 @@ body.official-ranking-view .side {
     let selectedCountry = null;
     let sortColumn = "RANK";
     let sortDirection = "asc";
-    let currentLanguage = localStorage.getItem("itf-live-language") || "pt-BR";
+    let currentLanguage = readPreference("itf-live-language", "pt-BR");
     const INITIAL_ROWS = 50;
     const TABLE_ROW_BATCH_SIZE = 100;
     let visibleRowLimit = INITIAL_ROWS;
@@ -5941,7 +6032,18 @@ body.official-ranking-view .side {
         selectRound: "Selecione uma rodada para simular.",
         live: "ao vivo",
         official: "oficial",
+        playerShown: "atleta exibido",
         playersShown: "jogadores exibidos",
+        favorites: "Mostrar Favoritos",
+        favoriteAdd: "Adicionar aos favoritos",
+        favoriteRemove: "Remover dos favoritos",
+        favoriteEmpty: "Toque na estrela ao lado do atleta para salvar aqui.",
+        favoriteHint: "Salvos neste navegador. Toque na estrela para remover.",
+        favoriteFiltered: "Nenhum favorito com estes filtros.",
+        favoriteClear: "Limpar filtros",
+        favoriteCategory: "Sem favoritos nesta categoria.",
+        favoriteUnavailable: "Fora da cobertura atual",
+        favoriteTemporary: "Os favoritos só ficarão salvos nesta aba.",
         showMore: "Mostrar mais",
         positionsShort: "pos.",
         pointsShort: "pts",
@@ -6027,7 +6129,18 @@ body.official-ranking-view .side {
         selectRound: "Select a round to simulate.",
         live: "live",
         official: "official",
+        playerShown: "player shown",
         playersShown: "players shown",
+        favorites: "Show Favorites",
+        favoriteAdd: "Add to favorites",
+        favoriteRemove: "Remove from favorites",
+        favoriteEmpty: "Tap the star next to a player to save them here.",
+        favoriteHint: "Saved in this browser. Tap a star to remove a player.",
+        favoriteFiltered: "No favorites match these filters.",
+        favoriteClear: "Clear filters",
+        favoriteCategory: "No favorites in this category.",
+        favoriteUnavailable: "Outside current coverage",
+        favoriteTemporary: "Favorites will only be saved in this tab.",
         showMore: "Show more",
         positionsShort: "pos.",
         pointsShort: "pts",
@@ -6113,7 +6226,18 @@ body.official-ranking-view .side {
         selectRound: "Selecciona una ronda para simular.",
         live: "en vivo",
         official: "oficial",
+        playerShown: "jugador mostrado",
         playersShown: "jugadores mostrados",
+        favorites: "Mostrar Favoritos",
+        favoriteAdd: "Añadir a favoritos",
+        favoriteRemove: "Quitar de favoritos",
+        favoriteEmpty: "Toca la estrella junto al nombre para guardarlo aquí.",
+        favoriteHint: "Guardados en este navegador. Toca la estrella para quitar un favorito.",
+        favoriteFiltered: "Ningún favorito coincide con estos filtros.",
+        favoriteClear: "Borrar filtros",
+        favoriteCategory: "No hay favoritos en esta categoría.",
+        favoriteUnavailable: "Fuera de la cobertura actual",
+        favoriteTemporary: "Los favoritos solo se guardarán en esta pestaña.",
         showMore: "Mostrar más",
         positionsShort: "pos.",
         pointsShort: "pts",
@@ -6176,7 +6300,7 @@ body.official-ranking-view .side {
 
       document.documentElement.dataset.theme = normalizedTheme;
       themeToggle.checked = normalizedTheme === "dark";
-      localStorage.setItem("itf-live-theme", normalizedTheme);
+      savePreference("itf-live-theme", normalizedTheme);
     }
 
     function escapeHtmlClient(value) {
@@ -6265,7 +6389,7 @@ body.official-ranking-view .side {
 
     function applyLanguage(language) {
       currentLanguage = ["pt-BR", "en", "es"].includes(language) ? language : "pt-BR";
-      localStorage.setItem("itf-live-language", currentLanguage);
+      savePreference("itf-live-language", currentLanguage);
       document.documentElement.lang = currentLanguage;
       document.querySelectorAll("[data-support-label]").forEach((element) => {
         element.textContent = supportLabels[currentLanguage][element.dataset.supportLabel];
@@ -6295,7 +6419,6 @@ body.official-ranking-view .side {
       setText("playingLabel", t("playing"));
       setText("updatedAtLabel", t("updatedAt"));
       setText("formulaLabel", t("formula"));
-      setText("tableHint", t("tableHint"));
       setText("tableScrollHint", t("tableScrollHint"));
       setHtml("playingThisWeekHeader", t("playingThisWeek"));
       setHtml("nextRoundHeader", t("nextRoundProjection"));
@@ -6312,9 +6435,6 @@ body.official-ranking-view .side {
       document.querySelector("[aria-label='Tipo de ranking']")?.setAttribute("aria-label", t("rankingType"));
       document.querySelector("[aria-label='Filtrar categoria']")?.setAttribute("aria-label", t("filterCategory"));
 
-      genderButtons.forEach((button) => {
-        button.textContent = button.getAttribute("data-gender-option") === "M" ? t("boys") : t("girls");
-      });
       Array.from(genderFilter.options).forEach((option) => {
         option.textContent = option.value === "M" ? t("boys") : t("girls");
       });
@@ -6937,6 +7057,116 @@ body.official-ranking-view .side {
       return getProjectionListHtml(row, row.title_scenarios);
     }
 
+    const favoriteKey = "jlr-favorites-v1";
+    const favoritesFilter = document.getElementById("favoritesFilter");
+    const favoritesStatus = document.getElementById("favoritesStatus");
+    const starIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 3.06 6.2 6.84 1-4.95 4.82 1.17 6.81L12 17.61l-6.12 3.22 1.17-6.81L2.1 9.2l6.84-1Z"/></svg>';
+    favoritesFilter.insertAdjacentHTML("afterbegin", starIcon);
+    let favoritesOnly = false;
+    let temporaryFavorites = false;
+    let favorites = readFavorites();
+
+    function readFavorites() {
+      try {
+        const ids = JSON.parse(readPreference(favoriteKey, "[]"));
+        if (Array.isArray(ids)) return new Set(ids.filter(id => typeof id === "string" && id));
+      } catch { /* Ignore unreadable browser data. */ }
+      return new Set();
+    }
+
+    function favoriteButton(row) {
+      const active = favorites.has(row.player_id);
+      const label = escapeHtmlClient(t(active ? "favoriteRemove" : "favoriteAdd") + " · " + row.player_name);
+      return '<button type="button" class="favorite-toggle" data-favorite="' + escapeHtmlClient(row.player_id) +
+        '" title="' + label + '" aria-label="' + label + '" aria-pressed="' + active +
+        '" onclick="toggleFavorite(event)">' + starIcon + '</button>';
+    }
+
+    function availableFavorite(row) {
+      return favorites.has(row.player_id) && (Number(row.live_rank) <= publicRankLimitPerGender ||
+        (row.country === "BRA" && isTrackedBrazilPlayer(row)));
+    }
+
+    function updateFavorites(visible) {
+      favoritesFilter.setAttribute("aria-pressed", String(favoritesOnly));
+      setText("favoritesLabel", t("favorites"));
+      setText("favoritesCount", String(favorites.size));
+      setText("tableHint", t(!favoritesOnly ? "tableHint" : favorites.size ? "favoriteHint" : "favoriteEmpty"));
+      favoritesStatus.replaceChildren();
+      if (temporaryFavorites) {
+        setText("tableHint", t("favoriteTemporary"));
+      }
+      if (!favoritesOnly) return;
+
+      let available = 0;
+      for (const button of genderButtons) {
+        const gender = button.dataset.genderOption;
+        const count = rowsByGender[gender].filter(availableFavorite).length;
+        available += count;
+        button.textContent += " (" + count + ")";
+        if (gender !== genderFilter.value || visible || !favorites.size) continue;
+        favoritesStatus.append(t(count ? "favoriteFiltered" : "favoriteCategory") + " ");
+        if (count) {
+          const clear = document.createElement("button");
+          clear.type = "button";
+          clear.textContent = t("favoriteClear");
+          clear.onclick = () => {
+            searchInput.value = "";
+            playingOnlyFilter.checked = false;
+            generationRankingFilter.value = "ALL";
+            clearCountrySelection();
+            favoritesFilter.focus();
+          };
+          favoritesStatus.append(clear);
+        }
+      }
+      if (favorites.size > available) favoritesStatus.append(t("favoriteUnavailable") + " (" + (favorites.size - available) + ")");
+    }
+
+    function refreshFavorites() {
+      // Only rebuild the list when membership affects the displayed rows.
+      if (favoritesOnly) renderTable({ preserveLimit: true });
+      else updateFavorites();
+      const scope = favoritesOnly ? profileCard : document;
+      for (const button of scope.querySelectorAll(".favorite-toggle")) {
+        const id = button.dataset.favorite;
+        const active = favorites.has(id);
+        if (button.getAttribute("aria-pressed") === String(active)) continue;
+        const row = rankingData.find(item => item.player_id === id);
+        if (row) button.outerHTML = favoriteButton(row);
+      }
+    }
+
+    function toggleFavorite(event) {
+      event.stopPropagation();
+      const button = event.currentTarget;
+      const id = button.dataset.favorite;
+      const inProfile = profileCard.contains(button);
+      if (!temporaryFavorites) favorites = readFavorites();
+      if (favorites.has(id)) favorites.delete(id);
+      else favorites.add(id);
+      temporaryFavorites = !savePreference(favoriteKey, JSON.stringify([...favorites]));
+      refreshFavorites();
+      const next = inProfile ? profileCard.querySelector(".favorite-toggle")
+        : Array.from(rankingBody.querySelectorAll(".favorite-toggle")).find(el => el.dataset.favorite === id);
+      (next || favoritesFilter).focus({ preventScroll: true });
+    }
+
+    favoritesFilter.addEventListener("click", () => {
+      favoritesOnly = !favoritesOnly;
+      if (favoritesOnly && !rowsByGender[genderFilter.value].some(availableFavorite)) {
+        const other = genderFilter.value === "M" ? "F" : "M";
+        if (rowsByGender[other].some(availableFavorite)) genderFilter.value = other;
+      }
+      renderTable();
+    });
+    window.addEventListener("storage", event => {
+      if ((event.key === favoriteKey || event.key === null) && !temporaryFavorites) {
+        favorites = readFavorites();
+        refreshFavorites();
+      }
+    });
+
     function makeRowFilter() {
       const gender = genderFilter.value;
       const athleteSearch = normalizeSearchText(searchInput.value);
@@ -6946,8 +7176,9 @@ body.official-ranking-view .side {
       const limitRanks = !isBrazilCountryFilterActive() && !isGenerationRankingActive();
       return function passesFilters(row) {
         if (row.gender !== gender) return false;
+        if (favoritesOnly && !availableFavorite(row)) return false;
         if (
-          limitRanks &&
+          !favoritesOnly && limitRanks &&
           Number(row.live_rank || 0) > publicRankLimitPerGender
         ) {
           return false;
@@ -7028,6 +7259,7 @@ body.official-ranking-view .side {
     }
 
     function passesDisplayLimit(row) {
+      if (favoritesOnly) return availableFavorite(row);
       if (isBrazilCountryFilterActive()) return true;
       if (!isGenerationRankingActive()) return true;
 
@@ -7119,6 +7351,7 @@ body.official-ranking-view .side {
 
     function updateGenderControl() {
       genderButtons.forEach((button) => {
+        button.textContent = t(button.dataset.genderOption === "M" ? "boys" : "girls");
         const active = button.getAttribute("data-gender-option") === genderFilter.value;
         button.classList.toggle("active", active);
         button.setAttribute("aria-pressed", active ? "true" : "false");
@@ -7620,6 +7853,7 @@ body.official-ranking-view .side {
             <div class="profile-name">\${escapeHtmlClient(row.player_name)}</div>
             <div class="profile-meta">\${formatNumberClient(row.live_points)} \${t("pointsShort")} \${t("live")}</div>
           </div>
+          \${favoriteButton(row)}
         </div>
         <div class="profile-empty">\${t("loading")}</div>
       \`;
@@ -7659,6 +7893,7 @@ body.official-ranking-view .side {
             <div class="profile-name">\${escapeHtmlClient(row.player_name)}</div>
             <div class="profile-meta">\${formatNumberClient(row.live_points)} \${t("pointsShort")} \${t("live")}</div>
           </div>
+          \${favoriteButton(row)}
         </div>
 
         \${tags ? '<div class="profile-line">' + tags + '</div>' : ''}
@@ -7715,6 +7950,7 @@ body.official-ranking-view .side {
       const renderedRows = rows.slice(0, visibleRowLimit);
       updateSortHeaders();
       updateGenderControl();
+      updateFavorites(rows.length);
       updateRankingModeControl();
       document.body.classList.toggle("official-ranking-view", sortColumn === "OFFICIAL_RANK");
 
@@ -7726,7 +7962,7 @@ body.official-ranking-view .side {
       const visibleCount = renderedRows.length < rows.length
         ? renderedRows.length.toLocaleString(summaryLocale) + ' de ' + rows.length.toLocaleString(summaryLocale)
         : rows.length.toLocaleString(summaryLocale);
-      visibleSummary.innerHTML = '<strong>' + visibleCount + '</strong> ' + t("playersShown") +
+      visibleSummary.innerHTML = '<strong>' + visibleCount + '</strong> ' + t(rows.length === 1 ? "playerShown" : "playersShown") +
         (isBrazilCountryFilterActive()
           ? ' · ' + escapeHtmlClient(t("brazilTop1500Summary"))
           : selectedCountry
@@ -7734,7 +7970,7 @@ body.official-ranking-view .side {
             : '') +
         (isGenerationRankingActive() ? ' · ' + escapeHtmlClient(getGenerationLabel()) : '');
 
-      if (selectedPlayerId && !rows.some((row) => row.player_id === selectedPlayerId)) {
+      if (selectedPlayerId && !profileModal.classList.contains("open") && !rows.some((row) => row.player_id === selectedPlayerId)) {
         selectedPlayerId = "";
         renderProfile(null);
       }
@@ -7768,7 +8004,7 @@ body.official-ranking-view .side {
             </td>
 
             <td class="player">
-              <div class="player-name">\${flag}<span>\${escapeHtmlClient(row.player_name)}</span></div>
+              <div class="player-name">\${favoriteButton(row)}\${flag}<button type="button" class="player-link">\${escapeHtmlClient(row.player_name)}</button></div>
             </td>
 
             <td>\${escapeHtmlClient(row.birth_year || "-")}</td>
@@ -7863,6 +8099,7 @@ body.official-ranking-view .side {
       updateTableScrollHint();
     }
 
+    window.toggleFavorite = toggleFavorite;
     window.selectPlayer = selectPlayer;
     window.togglePointsInfo = togglePointsInfo;
     window.closeProfileModal = closeProfileModal;
@@ -7947,7 +8184,7 @@ body.official-ranking-view .side {
     window.addEventListener("resize", updateTableScrollHint);
 
     renderTournaments();
-    applyTheme(localStorage.getItem("itf-live-theme") || "light");
+    applyTheme(document.documentElement.dataset.theme);
     // Pinch zoom changes the visual viewport, not necessarily the CSS layout viewport.
     // Expand only on zoom-out; leave zoom-in available for reading and accessibility.
     const mobileLayoutQuery = window.matchMedia('(max-width: 1024px) and (hover: none) and (pointer: coarse)');
