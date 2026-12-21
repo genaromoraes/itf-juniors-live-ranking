@@ -795,6 +795,8 @@ function calculateDroppedStatsForPlayer(playerId, droppedRows) {
   };
 }
 
+import { isCalendarBreak } from "./lib/calendar_break.mjs";
+
 export function calculatePlayerLiveRanking(
   playerId,
   rows,
@@ -1160,6 +1162,19 @@ async function main() {
     activeRows,
     droppedRows,
   });
+  // No live projection during the year-end break: preserve official ties and points.
+  if (isCalendarBreak(snapshotRows[0]?.ranking_date, weekTournamentRows, liveLedgerRows, [], [])) {
+    const official = new Map(snapshotRows.map(row => [row.player_id, row]));
+    for (const row of ranked) {
+      const source = official.get(row.player_id);
+      if (!source?.rank || !source.official_points) throw new Error("Missing official ranking");
+      row.live_rank = toNumber(source.rank);
+      row.live_points = toNumber(source.official_points);
+      row.rank_change_vs_official = 0;
+      row.points_change_vs_official = 0;
+    }
+    ranked.sort((a,b) => a.gender.localeCompare(b.gender) || a.live_rank - b.live_rank);
+  }
   const changes = buildChangesRows(ranked);
   const publicRanking = ranked.filter(
     (row) => toNumber(row.live_rank) <= PUBLIC_RANK_LIMIT_PER_GENDER

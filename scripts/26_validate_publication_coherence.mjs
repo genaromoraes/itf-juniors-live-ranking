@@ -1,3 +1,4 @@
+import { isCalendarBreak } from "./lib/calendar_break.mjs";
 import fs from "fs/promises";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -164,7 +165,8 @@ export async function validatePublication({
     playerResultRows.length === 0 &&
     resultSummaryRows.length === 0;
   const emptyWeekIsAllowed =
-    allowEmptyWeek && isEmptyWeek && rankingDate && rankingDate === weekStart;
+    (allowEmptyWeek || isCalendarBreak(rankingDate, tournamentRows, matchRows, playerResultRows, resultErrorRows)) &&
+    isEmptyWeek && rankingDate && rankingDate === weekStart;
   if (realTournaments.length === 0 && !emptyWeekIsAllowed) {
     errors.push("week_tournaments.csv nao contem nenhum torneio materializado.");
   }

@@ -147,6 +147,8 @@ export function buildPublicBoundaryAudit({
     });
 }
 
+import { isCalendarBreak } from "./calendar_break.mjs";
+
 export function validatePublicationData({
   strict = false,
   baseState = "",
@@ -414,21 +416,23 @@ export function validatePublicationData({
   if (weekResultsErrorRows.length > 0) {
     errors.push(`Coleta semanal possui ${weekResultsErrorRows.length} erro(s).`);
   }
+  const calendarBreak = isCalendarBreak(snapshotRows[0]?.ranking_date,
+    weekTournamentsRows, weekMatchesRows, weekPlayerResultsRows, weekResultsErrorRows);
   if (strict && cleanText(baseState) === "RADAR2500_ACTIVE") {
     if (PUBLIC_RANK_LIMIT_PER_GENDER !== 2000 || RADAR_LIMIT_PER_GENDER !== 2500) errors.push("Perfil de cobertura inconsistente.");
-    if (!weekMatchesRows.length || !weekPlayerResultsRows.length ||
+    if (!calendarBreak && (!weekMatchesRows.length || !weekPlayerResultsRows.length ||
         !weekTournamentsRows.some(r => r.tournament_key && r.week_start === snapshotRows[0]?.ranking_date) ||
-        weekTournamentsRows.some(r => r.week_start !== snapshotRows[0]?.ranking_date)) {
+        weekTournamentsRows.some(r => r.week_start !== snapshotRows[0]?.ranking_date))) {
       errors.push("Pacote semanal incompleto ou de outra semana. Publicacao bloqueada.");
     }
   }
   if (strict && weekTournamentsRows.length === 0) {
     errors.push("Nenhum torneio semanal foi coletado.");
   }
-  if (weekTournamentsRows.length > 0 && weekMatchesRows.length === 0) {
+  if (!calendarBreak && weekTournamentsRows.length > 0 && weekMatchesRows.length === 0) {
     warnings.push("Ainda nao ha partidas semanais coletadas.");
   }
-  if (weekTournamentsRows.length > 0 && weekPlayerResultsRows.length === 0) {
+  if (!calendarBreak && weekTournamentsRows.length > 0 && weekPlayerResultsRows.length === 0) {
     warnings.push("Ainda nao ha resultados semanais coletados.");
   }
 

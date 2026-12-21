@@ -98,6 +98,11 @@ jobs:
           // doing so could overwrite a Pages deployment that already has a
           // fresh, materialized ITF collection.
           const materialized = Object.values(weeklyRows).every((count) => count > 0);
+          const today = new Date().toISOString().slice(0, 10);
+          const calendarBreak = officialDate === '2026-12-21' && committedWeekStart === officialDate &&
+            today >= officialDate && today <= '2026-12-27' && weeklyRows.tournaments === 1 &&
+            weeklyRows.matches === 0 && weeklyRows.playerResults === 0;
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, 'calendar_break=' + calendarBreak + '\n');
           const valid = missing.length === 0 && materialized && Boolean(officialDate && committedWeekStart && officialDate === committedWeekStart);
           fs.appendFileSync(process.env.GITHUB_OUTPUT, `valid=${valid ? 'true' : 'false'}\n`);
           fs.appendFileSync(process.env.GITHUB_OUTPUT, `materialized=${materialized ? 'true' : 'false'}\n`);
@@ -227,7 +232,13 @@ jobs:
             const ready = requiredWeeklyFiles.every(file => dataRowCount(path.join(cleanDir, file)) > 0)
               && readFirstValue(path.join(cleanDir, 'week_tournaments.csv'), 'week_start') === committedWeek
               && errorCount(path.join(cleanDir, 'week_results_errors.csv')) === 0;
-            if (!ready) throw new Error('Publicacao sem coleta bloqueada: falta pacote completo da semana oficial. Execute uma coleta explicitamente; nenhuma coleta automatica sera iniciada por este push.');
+            const breakPackage = officialWeek === '2026-12-21' && committedWeek === officialWeek &&
+              readFirstValue(path.join(cleanDir, 'week_tournaments.csv'), 'week_start') === officialWeek &&
+              readFirstValue(path.join(cleanDir, 'week_tournaments.csv'), 'week_end') === '2026-12-27' &&
+              requiredWeeklyFiles.every(file => fs.existsSync(path.join(cleanDir, file)) &&
+                dataRowCount(path.join(cleanDir, file)) === (file === 'week_tournaments.csv' ? 1 : 0)) &&
+              errorCount(path.join(cleanDir, 'week_results_errors.csv')) === 0;
+            if (!ready && !breakPackage) throw new Error('Publicacao sem coleta bloqueada: falta pacote completo da semana oficial. Execute uma coleta explicitamente; nenhuma coleta automatica sera iniciada por este push.');
           }
           console.log(
             `Fallback semanal preparado a partir de ${
@@ -255,6 +266,7 @@ jobs:
 
       - name: Build live ranking without scraping
         if: >
+          (github.event_name == 'schedule' && steps.committed_data.outputs.calendar_break == 'true') ||
           (github.event_name == 'workflow_dispatch' && inputs.use_committed_data == true) ||
           (github.event_name == 'push' && !contains(github.event.head_commit.message, '[fresh-pages]'))
         run: npm run update
@@ -263,6 +275,7 @@ jobs:
         id: scrape
         if: >
           !(
+            (github.event_name == 'schedule' && steps.committed_data.outputs.calendar_break == 'true') ||
             (github.event_name == 'workflow_dispatch' && inputs.use_committed_data == true) ||
             (github.event_name == 'push' && !contains(github.event.head_commit.message, '[fresh-pages]'))
           )
