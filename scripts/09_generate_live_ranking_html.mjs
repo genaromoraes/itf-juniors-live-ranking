@@ -6198,7 +6198,7 @@ body.official-ranking-view .side {
         nextRoundProjection: "Proyección<br />próx. ronda",
         titleProjection: "Proyección<br />título",
         weekTournaments: "Torneos de la semana",
-        noWeekTournaments: officialRankingDate === "2026-12-21" ? "No hay torneos programados del 21 al 27 de diciembre." : "Aún no se han recopilado torneos para esta semana. Las actualizaciones automáticas continúan."
+        noWeekTournaments: officialRankingDate === "2026-12-21" ? "No hay torneos programados del 21 al 27 de diciembre." : "Aún no se han recopilado torneos para esta semana. Las actualizaciones automáticas continúan.",
         surfaceColors: "Leyenda de colores de superficies",
         matchesCompleted: "partidos finalizados",
         athletePoints: "Puntos del jugador",
@@ -8264,6 +8264,11 @@ async function main() {
     pointCartelMap
   );
 
+  // Parse generated inline JavaScript before publishing, without executing it.
+  const { Script } = await import("node:vm");
+  for (const [, source] of html.matchAll(/<script>([\s\S]*?)<\/script>/gi)) {
+    new Script(source, { filename: "index.html" });
+  }
   const filenames = new Set(detailAssets.map(asset => asset.fileName));
   const existing = await fs.readdir(OUT_DIR_EXPORTS);
   const staleDetailFiles = existing.filter(name =>
