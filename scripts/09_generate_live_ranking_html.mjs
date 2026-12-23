@@ -2847,6 +2847,17 @@ function buildHtml(
 
     .is-christmas .holiday-hat,
     .is-christmas .holiday-holly { display: block; }
+    .holiday-break {
+      margin: 12px 0 16px; padding: 18px 14px; text-align: center;
+      border-radius: 16px; color: #fff; background: linear-gradient(110deg,#06463f,#00685e,#06463f);
+      border: 1px solid #c7a55f; font-size: clamp(15px,1.2vw,19px); line-height: 1.45;
+    }
+    .holiday-break strong { display: block; font-size: clamp(21px,2vw,30px); }
+    .holiday-break b { color: #ffe19a; }
+    .holiday-break [lang] { display: none; }
+    html:lang(pt) .holiday-break [lang="pt-BR"],
+    html:lang(en) .holiday-break [lang="en"],
+    html:lang(es) .holiday-break [lang="es"] { display: block; }
     .is-christmas .support-invite { position: relative; }
     .is-christmas .support-invite strong { padding-right: 26px; }
 
@@ -5805,6 +5816,15 @@ body.official-ranking-view .side {
       </div>
     </section>
 
+    ${rankingDate === "2026-12-21" && !tournamentGroups.length ? `
+    <aside class="holiday-break">
+      <div lang="pt-BR"><strong>🎄 Feliz Natal! Não há torneios nesta semana.</strong>
+        Voltamos em <b>28/12</b> com o <b>ranking de 2027 atualizado</b>.</div>
+      <div lang="en"><strong>🎄 Merry Christmas! No tournaments this week.</strong>
+        We’ll be back on <b>December 28</b> with the <b>updated 2027 rankings</b>.</div>
+      <div lang="es"><strong>🎄 ¡Feliz Navidad! No hay torneos esta semana.</strong>
+        Volvemos el <b>28/12</b> con el <b>ranking de 2027 actualizado</b>.</div>
+    </aside>` : ""}
     ${rolloverNotice ? `
     <section class="rollover-notice" id="rolloverNotice" aria-live="polite">
       <strong id="rolloverNoticeTitle">Semana encerrada, aguardando ranking oficial da ITF.</strong>
@@ -5919,6 +5939,8 @@ body.official-ranking-view .side {
     const tournamentGroups = ${tournamentGroupsJson};
     const pointsByCategory = ${pointsByCategoryJson};
     const rolloverNotice = ${rolloverNoticeJson};
+    const holidayBreak = document.querySelector(".holiday-break");
+    if (holidayBreak && Date.now() >= Date.parse("2026-12-28T00:00:00-03:00")) holidayBreak.remove();
     const officialRankingDate = ${JSON.stringify(rankingDate || "não informado")};
     const generatedAt = ${JSON.stringify(calculatedAt)};
 
