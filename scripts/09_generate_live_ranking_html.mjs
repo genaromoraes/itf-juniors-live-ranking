@@ -2665,6 +2665,26 @@ function getStats(rows) {
   };
 }
 
+export function projectSeasonRows(rows) {
+  const season2027 = rows[0]?.ranking_date === "2026-12-28";
+  if (season2027) {
+    // Keep the official snapshot and its ranks intact. Project only eligible juniors.
+    rows = rows.filter(row => Number(row.birth_year) >= 2009).map(row => ({ ...row }));
+    for (const gender of ["M", "F"]) {
+      const eligible = rows.filter(row => row.gender === gender)
+        .sort((a,b) => Number(a.live_rank) - Number(b.live_rank));
+      let rank = 0, previous;
+      eligible.forEach((row, index) => {
+        if (row.live_rank !== previous) rank = index + 1;
+        previous = row.live_rank;
+        row.live_rank = rank;
+        row.rank_change_vs_official = row.official_rank ? Number(row.official_rank) - rank : "";
+      });
+    }
+  }
+  return rows;
+}
+
 function buildHtml(
   rows,
   weekTournaments,
@@ -2673,6 +2693,7 @@ function buildHtml(
   pointDetailsMap,
   pointCartelMap
 ) {
+  rows = projectSeasonRows(rows);
   const fullData = buildDataForHtml(
     rows,
     weekParticipationMap,
@@ -6689,6 +6710,7 @@ body.official-ranking-view .side {
     }
 
     function getOutgoingBirthYear() {
+      if (officialRankingDate === "2026-12-28") return 2009;
       const calculatedAt = generatedAt ? new Date(generatedAt) : new Date();
       const currentYear = Number.isNaN(calculatedAt.getTime())
         ? new Date().getFullYear()
@@ -6709,8 +6731,8 @@ body.official-ranking-view .side {
       generationRankingFilter.innerHTML =
         '<option value="ALL">' + t("fullRanking") + '</option>' +
         '<option value="TURNOVER">' + turnoverLabel + '</option>' +
-        '<option value="2010_PLUS">2010+</option>' +
-        '<option value="2011_PLUS">2011+</option>';
+        '<option value="2010_PLUS">' + (outgoingYear + 2) + '+</option>' +
+        '<option value="2011_PLUS">' + (outgoingYear + 3) + '+</option>';
       generationRankingFilter.value = selectedValue;
 
       if (turnoverRankingButton) {
@@ -6726,20 +6748,20 @@ body.official-ranking-view .side {
       const ranking2010Button = rankingModeButtons.find((button) =>
         button.getAttribute("data-ranking-mode-option") === "2010_PLUS"
       );
-      if (ranking2010Button) ranking2010Button.textContent = "2010+";
+      if (ranking2010Button) ranking2010Button.textContent = (outgoingYear + 2) + "+";
 
       const ranking2011Button = rankingModeButtons.find((button) =>
         button.getAttribute("data-ranking-mode-option") === "2011_PLUS"
       );
-      if (ranking2011Button) ranking2011Button.textContent = "2011+";
+      if (ranking2011Button) ranking2011Button.textContent = (outgoingYear + 3) + "+";
     }
 
     function getGenerationMinimumYear() {
       const value = generationRankingFilter.value;
 
       if (value === "TURNOVER") return getOutgoingBirthYear() + 1;
-      if (value === "2010_PLUS") return 2010;
-      if (value === "2011_PLUS") return 2011;
+      if (value === "2010_PLUS") return getOutgoingBirthYear() + 2;
+      if (value === "2011_PLUS") return getOutgoingBirthYear() + 3;
 
       return 0;
     }
@@ -7373,6 +7395,13 @@ body.official-ranking-view .side {
         rankingContext.textContent = sortColumn === "OFFICIAL_RANK"
           ? t("officialItfRanking") + ": " + officialRankingDate
           : t("officialBase") + ": " + officialRankingDate;
+        if (officialRankingDate === "2026-12-28") {
+          rankingContext.textContent += " · " + ({
+            "pt-BR": "Projeção 2027: nascidos em 2009 ou depois, entre os atletas acompanhados",
+            en: "2027 projection: tracked players born in 2009 or later",
+            es: "Proyección 2027: jugadores seguidos nacidos en 2009 o después"
+          })[currentLanguage];
+        }
       }
     }
 
