@@ -1,3 +1,5 @@
+import { historyFile, integrate } from "./lib/season_history.mjs";
+import { existsSync } from "node:fs";
 import { completeRadar } from "./lib/season_radar.mjs";
 import { readFileSync } from "node:fs";
 import { packDetails, unpackDetails, packRanking, unpackRanking } from "./lib/ranking_payload.mjs";
@@ -824,7 +826,7 @@ async function readCsv(filePath) {
   if (filePath === LIVE_COMBINED_LEDGER_FILE) {
     return parseRankingCsv(csv, { columns: [
       "player_id", "event_type", "tournament_name", "category", "round", "start_date",
-      "points", "surface", "surface_code", "source_type",
+      "points", "surface", "surface_code", "source_type", "countable_status", "drop_date_calculated",
     ] });
   }
   return parseRankingCsv(csv, { omitRaw: filePath !== WEEK_MATCHES_FILE });
@@ -8313,6 +8315,11 @@ async function main() {
 
   console.log("Lendo live_combined_ledger_with_drops.csv...");
   const combinedLedgerRows = await readCsv(LIVE_COMBINED_LEDGER_FILE);
+  if (rows[0]?.ranking_date === "2026-12-28" && existsSync(historyFile)) {
+    const players = JSON.parse(await fs.readFile(new URL("../data/config/season_2027_supplement.json", import.meta.url), "utf8"));
+    integrate(players, JSON.parse(await fs.readFile(historyFile, "utf8")), rows,
+      weekLiveLedgerRows, combinedLedgerRows, droppedRows);
+  }
 
   const weekParticipationMap = buildWeekParticipationMap(
     weekPlayerResults,
