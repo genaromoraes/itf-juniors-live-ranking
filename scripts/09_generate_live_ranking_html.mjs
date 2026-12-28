@@ -1,3 +1,5 @@
+import { completeRadar } from "./lib/season_radar.mjs";
+import { readFileSync } from "node:fs";
 import { packDetails, unpackDetails, packRanking, unpackRanking } from "./lib/ranking_payload.mjs";
 import { createHash } from "node:crypto";
 import { buildWeekJourneys } from "./lib/week_journeys.mjs";
@@ -2263,6 +2265,7 @@ function getMeaningfulProjectionScenarios(scenarios, livePoints) {
 }
 
 function shouldProjectEvent(row, weekParticipationMap, eventType, scenarioType = "nextRound") {
+  if (row.total_only) return false;
   const participation = weekParticipationMap.get(cleanText(row.player_id));
 
   if (!participation) return false;
@@ -2324,6 +2327,7 @@ export function buildDataForHtml(
 
     official_points: toNumber(row.official_points_for_comparison),
     live_points: livePoints,
+    total_only: !!row.total_only,
     points_change_vs_official: toNumber(row.points_change_vs_official),
 
     singles_points: toNumber(row.singles_points),
@@ -2454,6 +2458,7 @@ export function buildDeliveryPayload(data, chunkSize = PLAYER_DETAILS_CHUNK_SIZE
       next_round_scenarios: row.next_round_scenarios,
       title_scenarios: row.title_scenarios,
       details_chunk: chunkIndex,
+      total_only: row.total_only,
     };
   });
 
@@ -2694,6 +2699,13 @@ function buildHtml(
   pointCartelMap
 ) {
   rows = projectSeasonRows(rows);
+  if (rows[0]?.ranking_date === "2026-12-28") {
+    const file = new URL("../data/config/season_2027_supplement.json", import.meta.url);
+    const supplement = JSON.parse(readFileSync(file, "utf8"));
+    const tracked = new Set(rows.map(r => String(r.player_id)));
+    rows = completeRadar(rows, supplement.filter(r => !tracked.has(r.player_id))
+      .map(r => ({...r, total_only: true})));
+  }
   const fullData = buildDataForHtml(
     rows,
     weekParticipationMap,
@@ -6052,6 +6064,8 @@ body.official-ranking-view .side {
         matchesCompleted: "jogos concluídos",
         athletePoints: "Pontuações do atleta",
         close: "Fechar",
+        totalOnly: "Total oficial de 28/12. Histórico por torneio e projeção ao vivo indisponíveis.",
+        officialTotal: "Oficial",
         profileEmpty: "Clique em um atleta da tabela para ver o resumo de pontuação.",
         tableHint: "Clique em um atleta para abrir o painel com os detalhes.",
         tableScrollHint: "Deslize para a direita para ver todos os dados.",
@@ -6149,6 +6163,8 @@ body.official-ranking-view .side {
         matchesCompleted: "matches completed",
         athletePoints: "Player points",
         close: "Close",
+        totalOnly: "Official total as of December 28. Tournament breakdown and live projection unavailable.",
+        officialTotal: "Official",
         profileEmpty: "Click a player in the table to see the points summary.",
         tableHint: "Click a player to open the details panel.",
         tableScrollHint: "Swipe right to see all data.",
@@ -6246,6 +6262,8 @@ body.official-ranking-view .side {
         matchesCompleted: "partidos finalizados",
         athletePoints: "Puntos del jugador",
         close: "Cerrar",
+        totalOnly: "Total oficial del 28/12. Historial por torneo y proyección en vivo no disponibles.",
+        officialTotal: "Oficial",
         profileEmpty: "Haz clic en un jugador de la tabla para ver el resumen de puntos.",
         tableHint: "Haz clic en un jugador para abrir el panel de detalles.",
         tableScrollHint: "Desliza hacia la derecha para ver todos los datos.",
@@ -6851,6 +6869,8 @@ body.official-ranking-view .side {
       const buttonLabel = "i";
       const buttonTitle = isExpanded ? t("hidePointDetails") : t("showPointDetails");
       const buttonClass = isExpanded ? "points-info-button active" : "points-info-button";
+      if (row.total_only) return '<span title="' + t("totalOnly") + '">' +
+        formatNumberClient(row.live_points) + ' <small>' + t("officialTotal") + '</small></span>';
 
       return '<div class="points-cell">' +
              '<div class="points-main">' +
@@ -7907,7 +7927,7 @@ body.official-ranking-view .side {
           <div class="profile-flag">\${flag}</div>
           <div>
             <div class="profile-name">\${escapeHtmlClient(row.player_name)}</div>
-            <div class="profile-meta">\${formatNumberClient(row.live_points)} \${t("pointsShort")} \${t("live")}</div>
+            <div class="profile-meta">\${formatNumberClient(row.live_points)} \${t("pointsShort")} \${t(row.total_only ? "officialTotal" : "live")}</div>
           </div>
           \${favoriteButton(row)}
         </div>
@@ -7935,7 +7955,7 @@ body.official-ranking-view .side {
 
       const flag = getFlagHtml(row);
       const tags = statusTags(row);
-      const simulatorHtml = renderPointSimulator(row);
+      const simulatorHtml = row.total_only ? "" : renderPointSimulator(row);
 
       profileCard.innerHTML = \`
         <div class="profile-dialog-header">
@@ -7947,13 +7967,14 @@ body.official-ranking-view .side {
           <div class="profile-flag">\${flag}</div>
           <div>
             <div class="profile-name">\${escapeHtmlClient(row.player_name)}</div>
-            <div class="profile-meta">\${formatNumberClient(row.live_points)} \${t("pointsShort")} \${t("live")}</div>
+            <div class="profile-meta">\${formatNumberClient(row.live_points)} \${t("pointsShort")} \${t(row.total_only ? "officialTotal" : "live")}</div>
           </div>
           \${favoriteButton(row)}
         </div>
 
         \${tags ? '<div class="profile-line">' + tags + '</div>' : ''}
 
+        \${row.total_only ? '<div class="profile-line">' + t("totalOnly") + '</div>' : \`
         <div class="profile-overview">
           \${renderSurfaceChart(row)}
           \${renderCategoryChart(row)}
@@ -7963,6 +7984,7 @@ body.official-ranking-view .side {
           \${renderCartelSection(t("singles"), row.point_cartel?.singles || [])}
           \${renderCartelSection(t("doubles"), row.point_cartel?.doubles || [])}
         </div>
+        \`}
       \`;
       openProfileModal();
     }
