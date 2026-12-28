@@ -805,6 +805,22 @@ export function calculatePlayerLiveRanking(
   droppedRows
 ) {
   const base = getPlayerBaseInfo(playerId, rows, playersMap, snapshotMap);
+  // A reserve may replace an expired score, but cannot by itself raise the
+  // confirmed baseline. Only use the exclusion when it reproduces ITF exactly.
+  const reserve = r => r.source_type === "base" && r.countable_status === "non_countable";
+  if (base.official_points !== "" && rows.some(reserve)) {
+    const baseRows = rows.filter(r => r.source_type === "base");
+    const total = list => {
+      const best = type => sumPoints(sortResultsByPointsDesc(
+        list.filter(r => r.event_type === type)
+      ).slice(0, 6));
+      return best("singles") + best("doubles") / 4;
+    };
+    const official = toNumber(base.official_points);
+    if (total(baseRows) > official && total(baseRows.filter(r => !reserve(r))) === official) {
+      rows = rows.filter(r => !reserve(r));
+    }
+  }
 
   const singles = rows.filter((row) => row.event_type === "singles");
   const doubles = rows.filter((row) => row.event_type === "doubles");
